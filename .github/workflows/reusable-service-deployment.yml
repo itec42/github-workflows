@@ -100,7 +100,7 @@ on:
         type: string
         default: 'eu-central-1'
       use_ssh_agent:
-        description: 'Whether to setup SSH agent for private Terraform modules'
+        description: 'Whether the Terraform needs the private tf-module-* repositories (GitHub App token if APP_ID and APP_PRIVATE_KEY are passed, SSH agent as the fallback)'
         required: false
         type: boolean
         default: false
@@ -148,8 +148,14 @@ on:
           Token for installing private @tec42 packages from GitHub Packages during the Docker
           build. Pass secrets.GITHUB_TOKEN; this workflow already declares `packages: read`.
         required: false
+      APP_ID:
+        description: 'ID of the organisation GitHub App, used to fetch the private Terraform modules'
+        required: false
+      APP_PRIVATE_KEY:
+        description: 'Private key of the GitHub App (the whole .pem content)'
+        required: false
       TF_MODULES_SSH_KEY:
-        description: 'SSH private key for cloning private Terraform modules'
+        description: 'Fallback while callers move to the GitHub App: SSH private key for cloning private Terraform modules'
         required: false
       DOCKER_HUB_USERNAME:
         description: 'Docker Hub username to avoid pull rate limits'
@@ -203,6 +209,8 @@ jobs:
       image_tag: ${{ needs.release-ecr.outputs.version }}
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
       TF_MODULES_SSH_KEY: ${{ secrets.TF_MODULES_SSH_KEY }}
 
   # ============================================================================

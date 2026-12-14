@@ -19,7 +19,10 @@ on:
         type: string
         default: 'eu-central-1'
       use_ssh_agent:
-        description: 'Whether to setup SSH agent for private Terraform modules'
+        description: >-
+          Whether the Terraform needs the private tf-module-* repositories. Despite the name it
+          now selects the GitHub App token when APP_ID and APP_PRIVATE_KEY are passed, and the SSH
+          agent only as the fallback. The name stays so no caller has to change.
         required: false
         type: boolean
         default: false
@@ -32,8 +35,14 @@ on:
       AWS_ROLE_ARN:
         description: 'AWS IAM Role ARN for OIDC authentication'
         required: true
+      APP_ID:
+        description: 'ID of the organisation GitHub App (Contents: read on the tf-module-* repositories)'
+        required: false
+      APP_PRIVATE_KEY:
+        description: 'Private key of the GitHub App (the whole .pem content)'
+        required: false
       TF_MODULES_SSH_KEY:
-        description: 'SSH private key for cloning private Terraform modules (Deploy Key)'
+        description: 'Fallback while callers move to the GitHub App: SSH private key for cloning private Terraform modules'
         required: false
     outputs:
       terraform_outputs:
@@ -61,14 +70,55 @@ jobs:
         with:
           fetch-depth: 0  # Full history for potential git-based logic
 
-      - name: 🔑 Setup SSH for private Terraform modules
+      # The `secrets` context cannot be read in an `if:`, so its presence becomes an output here.
+      # Only the emptiness of a value is ever printed. The App wins over the SSH key.
+      - name: 🔎 How are the private modules reached?
+        id: access
         if: ${{ inputs.use_ssh_agent }}
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          TF_MODULES_SSH_KEY: ${{ secrets.TF_MODULES_SSH_KEY }}
+        run: |
+          if [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
+            echo "mode=app" >> "$GITHUB_OUTPUT"
+          elif [ -n "$TF_MODULES_SSH_KEY" ]; then
+            echo "mode=ssh" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "::warning::use_ssh_agent is set but neither the GitHub App secrets nor TF_MODULES_SSH_KEY were passed — terraform init will fail on the private modules."
+          fi
+
+      # GitHub App path: a short-lived token (Contents: read), masked by the action and handed to git
+      # only through the runner's own global git configuration — never a file of the repository.
+      - name: 🔑 GitHub App token for the private Terraform modules
+        id: app-token
+        if: steps.access.outputs.mode == 'app'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      # The module sources come in two forms (`git@github.com:org/repo` and
+      # `git::ssh://git@github.com/org/repo`); both are rewritten to HTTPS with the token.
+      - name: 🔧 Point git at the token
+        if: steps.access.outputs.mode == 'app'
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "git@github.com:"
+          git config --global --add url."https://x-access-token:${TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
+
+      # Fallback until every caller passes the App secrets (removed in its own commit afterwards).
+      - name: 🔑 Setup SSH for private Terraform modules
+        if: steps.access.outputs.mode == 'ssh'
         uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.TF_MODULES_SSH_KEY }}
 
       - name: 🔍 Debug SSH connection
-        if: ${{ inputs.use_ssh_agent }}
+        if: steps.access.outputs.mode == 'ssh'
         run: |
           echo "SSH_AUTH_SOCK: $SSH_AUTH_SOCK"
           ssh-add -l || echo "No keys loaded"
