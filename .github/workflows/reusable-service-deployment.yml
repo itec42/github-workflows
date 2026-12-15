@@ -100,7 +100,7 @@ on:
         type: string
         default: 'eu-central-1'
       use_ssh_agent:
-        description: 'Whether the Terraform needs the private tf-module-* repositories (GitHub App token if APP_ID and APP_PRIVATE_KEY are passed, SSH agent as the fallback)'
+        description: 'Whether the Terraform needs the private tf-module-* repositories (fetched with the GitHub App token; APP_ID and APP_PRIVATE_KEY are then required)'
         required: false
         type: boolean
         default: false
@@ -155,7 +155,7 @@ on:
         description: 'Private key of the GitHub App (the whole .pem content)'
         required: false
       TF_MODULES_SSH_KEY:
-        description: 'Fallback while callers move to the GitHub App: SSH private key for cloning private Terraform modules'
+        description: 'Deprecated and ignored (the modules are fetched with the GitHub App). Declared only so callers that still pass it do not fail at startup.'
         required: false
       DOCKER_HUB_USERNAME:
         description: 'Docker Hub username to avoid pull rate limits'

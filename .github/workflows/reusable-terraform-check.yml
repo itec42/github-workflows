@@ -44,9 +44,10 @@ on:
         required: false
       TF_MODULES_SSH_KEY:
         description: >-
-          Fallback while callers are moved to the GitHub App: deploy key for the private
-          tf-module-* repositories. With neither the App nor this key the formatting check still
-          runs and validation is skipped with a notice, because `terraform init` cannot fetch the
+          Deprecated and ignored. The private modules are fetched with the GitHub App. The secret
+          stays declared only so that callers which still pass it do not fail at startup; remove it
+          from the callers, then from here. Without the App secrets the formatting check still runs
+          and validation is skipped with a notice, because `terraform init` cannot fetch the
           modules and a red job would say nothing about the change.
         required: false
 
@@ -87,20 +88,16 @@ jobs:
           fi
 
       # The `secrets` context cannot be read in an `if:`, so its presence becomes an output here.
-      # Only the emptiness of a value is ever printed. The GitHub App wins over the SSH key; the
-      # key stays as the fallback until every caller passes the App secrets.
+      # Only the emptiness of a value is ever printed.
       - name: 🔎 How are the private modules reached?
         id: access
         if: steps.probe.outputs.present == 'true'
         env:
           APP_ID: ${{ secrets.APP_ID }}
           APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-          TF_MODULES_SSH_KEY: ${{ secrets.TF_MODULES_SSH_KEY }}
         run: |
           if [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
             echo "mode=app" >> "$GITHUB_OUTPUT"
-          elif [ -n "$TF_MODULES_SSH_KEY" ]; then
-            echo "mode=ssh" >> "$GITHUB_OUTPUT"
           else
             echo "mode=none" >> "$GITHUB_OUTPUT"
           fi
@@ -144,15 +141,8 @@ jobs:
           git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "git@github.com:"
           git config --global --add url."https://x-access-token:${TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
 
-      # Fallback until every caller passes the App secrets (removed in its own commit afterwards).
-      - name: 🔑 SSH for the private Terraform modules
-        if: steps.access.outputs.mode == 'ssh'
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.TF_MODULES_SSH_KEY }}
-
       - name: 🧮 terraform init -backend=false && validate
-        if: steps.access.outputs.mode == 'app' || steps.access.outputs.mode == 'ssh'
+        if: steps.access.outputs.mode == 'app'
         working-directory: ${{ inputs.terraform_dir }}
         run: |
           terraform init -backend=false -input=false
@@ -162,4 +152,4 @@ jobs:
       - name: ⏭️ Validation skipped
         if: steps.access.outputs.mode == 'none'
         run: |
-          echo "::notice::Neither the GitHub App secrets (APP_ID, APP_PRIVATE_KEY) nor TF_MODULES_SSH_KEY were provided — formatting was checked, validation was not."
+          echo "::notice::The GitHub App secrets (APP_ID, APP_PRIVATE_KEY) were not provided — formatting was checked, validation was not."

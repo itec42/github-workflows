@@ -20,9 +20,9 @@ on:
         default: 'eu-central-1'
       use_ssh_agent:
         description: >-
-          Whether the Terraform needs the private tf-module-* repositories. Despite the name it
-          now selects the GitHub App token when APP_ID and APP_PRIVATE_KEY are passed, and the SSH
-          agent only as the fallback. The name stays so no caller has to change.
+          Whether the Terraform needs the private tf-module-* repositories, which are fetched with
+          the GitHub App token (APP_ID and APP_PRIVATE_KEY). Despite the name there is no SSH agent
+          any more; the name stays so no caller has to change.
         required: false
         type: boolean
         default: false
@@ -42,7 +42,7 @@ on:
         description: 'Private key of the GitHub App (the whole .pem content)'
         required: false
       TF_MODULES_SSH_KEY:
-        description: 'Fallback while callers move to the GitHub App: SSH private key for cloning private Terraform modules'
+        description: 'Deprecated and ignored (the modules are fetched with the GitHub App). Declared only so callers that still pass it do not fail at startup.'
         required: false
     outputs:
       terraform_outputs:
@@ -71,22 +71,20 @@ jobs:
           fetch-depth: 0  # Full history for potential git-based logic
 
       # The `secrets` context cannot be read in an `if:`, so its presence becomes an output here.
-      # Only the emptiness of a value is ever printed. The App wins over the SSH key.
+      # Only the emptiness of a value is ever printed.
       - name: 🔎 How are the private modules reached?
         id: access
         if: ${{ inputs.use_ssh_agent }}
         env:
           APP_ID: ${{ secrets.APP_ID }}
           APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-          TF_MODULES_SSH_KEY: ${{ secrets.TF_MODULES_SSH_KEY }}
         run: |
           if [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
             echo "mode=app" >> "$GITHUB_OUTPUT"
-          elif [ -n "$TF_MODULES_SSH_KEY" ]; then
-            echo "mode=ssh" >> "$GITHUB_OUTPUT"
           else
             echo "mode=none" >> "$GITHUB_OUTPUT"
-            echo "::warning::use_ssh_agent is set but neither the GitHub App secrets nor TF_MODULES_SSH_KEY were passed — terraform init will fail on the private modules."
+            echo "::error::use_ssh_agent is set but the GitHub App secrets (APP_ID, APP_PRIVATE_KEY) were not passed — terraform init cannot fetch the private modules."
+            exit 1
           fi
 
       # GitHub App path: a short-lived token (Contents: read), masked by the action and handed to git
@@ -109,20 +107,6 @@ jobs:
         run: |
           git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "git@github.com:"
           git config --global --add url."https://x-access-token:${TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
-
-      # Fallback until every caller passes the App secrets (removed in its own commit afterwards).
-      - name: 🔑 Setup SSH for private Terraform modules
-        if: steps.access.outputs.mode == 'ssh'
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.TF_MODULES_SSH_KEY }}
-
-      - name: 🔍 Debug SSH connection
-        if: steps.access.outputs.mode == 'ssh'
-        run: |
-          echo "SSH_AUTH_SOCK: $SSH_AUTH_SOCK"
-          ssh-add -l || echo "No keys loaded"
-          ssh -T git@github.com 2>&1 || true
 
       - name: �🔐 Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
