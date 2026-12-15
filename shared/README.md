@@ -10,7 +10,7 @@ Shared release-it configuration for semantic versioning and releases.
 
 **Features:**
 - ✅ Conventional Commits based versioning
-- ✅ Automatic CHANGELOG.md generation
+- ✅ Release notes in the GitHub Release (no commit to `main`, no `CHANGELOG.md` written: the release only creates and pushes a tag)
 - ✅ GitHub Releases with auto-generated notes
 - ✅ Git tags with semantic versioning
 

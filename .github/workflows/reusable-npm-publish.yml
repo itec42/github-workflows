@@ -181,7 +181,8 @@ jobs:
       - name: 📥 Checkout released tag
         uses: actions/checkout@v4
         with:
-          # The tag carries the bumped package.json; the branch head does not.
+          # The tag sits on the head of main, which carries no version bump: the release makes no
+          # commit (the branch rules forbid a push to main). The version is set from the tag below.
           ref: ${{ needs.release.outputs.has_release == 'true' && needs.release.outputs.version || github.sha }}
 
       - name: 🐳 Docker Hub Login (avoid rate limits)
@@ -211,20 +212,23 @@ jobs:
 
       # `npm publish` takes its version from package.json, while the tag comes from release-it.
       # If those two ever disagree, the wrong version goes out — and GitHub Packages does not let
-      # you take it back. This is not hypothetical: it happened once, with --no-npm silently
-      # skipping the manifest bump. A dry run cannot catch it, because a dry run writes nothing.
-      - name: ✅ Verify package.json matches the released tag
+      # you take it back. The release commits nothing, so package.json at the tag still holds the
+      # old number: the version is set from the tag here, in the working tree only, and checked.
+      # (release-it counts from the git tags — `npm.ignoreVersion` in shared/.release-it.json —
+      # so the stale number in the repository never feeds the next release.)
+      - name: 🏷️ Set package.json to the released tag and verify it
         if: needs.release.outputs.has_release == 'true'
         run: |
-          MANIFEST=$(node -p "require('./package.json').version")
           TAG="${{ needs.release.outputs.version }}"
+          npm version "$TAG" --no-git-tag-version --allow-same-version
+          MANIFEST=$(node -p "require('./package.json').version")
 
           if [ "$MANIFEST" != "$TAG" ]; then
             echo "❌ package.json says $MANIFEST but the release tag is $TAG."
             echo "   Publishing now would put $MANIFEST into the registry, permanently."
             exit 1
           fi
-          echo "✅ package.json and tag agree on $TAG"
+          echo "✅ package.json set to the release tag $TAG"
 
       - name: 📦 Setup Node.js for GitHub Packages
         uses: actions/setup-node@v4
