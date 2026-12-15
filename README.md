@@ -161,7 +161,6 @@ Deploys infrastructure via Terraform.
 **Secrets:**
 - `AWS_ROLE_ARN` - IAM Role for OIDC (required)
 - `APP_ID` and `APP_PRIVATE_KEY` - the organisation's GitHub App (Contents: read on the private `tf-module-*` repositories); with `use_ssh_agent: true` the workflow creates a short-lived token and points git at it for both module address forms (`git@github.com:` and `ssh://git@github.com/`). Required when the Terraform uses private modules
-- `TF_MODULES_SSH_KEY` - **deprecated and ignored**. The SSH key of the former machine user is gone; the secret stays declared only so that callers which still pass it do not fail at startup. Remove it from the callers.
 
 **Input `use_ssh_agent`:** set it to `true` when the Terraform uses private modules. Despite the name there is no SSH agent any more: the input selects the App token, and the job fails with a clear message when `APP_ID` and `APP_PRIVATE_KEY` are missing. The same two secrets are accepted by `reusable-terraform-check.yml` (without them the format check still runs and validation is skipped) and `reusable-service-deployment.yml`. Both are organisation secrets, visible to the repositories that call these workflows.
 

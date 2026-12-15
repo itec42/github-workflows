@@ -16,11 +16,6 @@ on:
       TRIGGER_APP_PRIVATE_KEY:
         description: 'Private key of that GitHub App (the whole .pem content)'
         required: false
-      GH_PAT:
-        description: >-
-          Deprecated fallback while callers move to the GitHub App: a token with workflow write
-          permission on tf-aws-api, of a person. Ignored when the App secrets are passed.
-        required: false
 
 jobs:
   trigger:
@@ -34,14 +29,11 @@ jobs:
         env:
           APP_ID: ${{ secrets.TRIGGER_APP_ID }}
           APP_PRIVATE_KEY: ${{ secrets.TRIGGER_APP_PRIVATE_KEY }}
-          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           if [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
             echo "mode=app" >> "$GITHUB_OUTPUT"
-          elif [ -n "$GH_PAT" ]; then
-            echo "mode=pat" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Neither the GitHub App secrets (TRIGGER_APP_ID, TRIGGER_APP_PRIVATE_KEY) nor GH_PAT were passed — the deploy of tf-aws-api cannot be started."
+            echo "::error::The GitHub App secrets (TRIGGER_APP_ID, TRIGGER_APP_PRIVATE_KEY) were not passed — the deploy of tf-aws-api cannot be started."
             exit 1
           fi
 
@@ -58,7 +50,7 @@ jobs:
 
       - name: 🚀 Dispatch workflow_dispatch on tf-aws-api
         env:
-          TOKEN: ${{ steps.app-token.outputs.token || secrets.GH_PAT }}
+          TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           response=$(curl -s -o /dev/null -w "%{http_code}" \
             -X POST \
