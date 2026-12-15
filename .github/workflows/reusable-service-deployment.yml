@@ -159,17 +159,11 @@ on:
       APP_PRIVATE_KEY:
         description: 'Private key of the GitHub App (the whole .pem content)'
         required: false
-      TF_MODULES_SSH_KEY:
-        description: 'Deprecated and ignored (the modules are fetched with the GitHub App). Declared only so callers that still pass it do not fail at startup.'
-        required: false
       DOCKER_HUB_USERNAME:
         description: 'Docker Hub username to avoid pull rate limits'
         required: false
       DOCKER_HUB_TOKEN:
         description: 'Docker Hub access token'
-        required: false
-      GH_TOKEN:
-        description: 'GitHub token for downloading assets from private repos'
         required: false
 
 permissions:
@@ -199,7 +193,6 @@ jobs:
       DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
       APP_ID: ${{ secrets.APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-      GH_TOKEN: ${{ secrets.GH_TOKEN }}
 
   # ============================================================================
   # JOB 2: Terraform Infrastructure (Optional)
@@ -219,7 +212,6 @@ jobs:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
       APP_ID: ${{ secrets.APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-      TF_MODULES_SSH_KEY: ${{ secrets.TF_MODULES_SSH_KEY }}
 
   # ============================================================================
   # JOB 3: Bootstrap Secrets (optional, idempotent)

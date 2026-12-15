@@ -59,9 +59,6 @@ on:
       APP_PRIVATE_KEY:
         description: 'Private key of that GitHub App (the whole .pem content)'
         required: false
-      GH_TOKEN:
-        description: 'Deprecated fallback while callers move to the GitHub App: a token of a person for downloading assets from private repos (e.g. render schema)'
-        required: false
     outputs:
       version:
         description: 'Released version tag (e.g., 0.1.1)'
@@ -397,7 +394,7 @@ jobs:
           fi
 
       # The Docker build may download from private repositories of the organisation. The App token
-      # is made only when the caller names them; otherwise the old GH_TOKEN of a person, if passed.
+      # is made only when the caller names them.
       # The `secrets` context cannot be read in an `if:`, so its presence becomes an output here.
       # Only the emptiness of a value is ever printed.
       - name: 🔎 Does the build get an App token?
@@ -430,7 +427,7 @@ jobs:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           ECR_REPOSITORY: ${{ inputs.ecr_repository }}
           VERSION: ${{ steps.version.outputs.version }}
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GH_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           # The released image is built here. Without the token this step fails with a 401 for
           # any service that depends on a private @tec42 package.
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}

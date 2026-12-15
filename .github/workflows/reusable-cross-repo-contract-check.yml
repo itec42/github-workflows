@@ -65,11 +65,6 @@ on:
       APP_PRIVATE_KEY:
         description: 'Private key of that GitHub App (the whole .pem content)'
         required: false
-      cross_repo_token:
-        description: >-
-          Deprecated fallback while callers move to the GitHub App: a token of a person that can
-          read the other repository. Ignored when the App secrets are passed.
-        required: false
       node_auth_token:
         description: >
           Token for installing private @itec42 packages from GitHub Packages when the make target builds
@@ -158,16 +153,13 @@ jobs:
         env:
           APP_ID: ${{ secrets.APP_ID }}
           APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-          CROSS_REPO_TOKEN: ${{ secrets.cross_repo_token }}
           OTHER_REPO: ${{ inputs.other_repo }}
         run: |
           echo "name=${OTHER_REPO#*/}" >> "$GITHUB_OUTPUT"
           if [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
             echo "mode=app" >> "$GITHUB_OUTPUT"
-          elif [ -n "$CROSS_REPO_TOKEN" ]; then
-            echo "mode=pat" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Neither the GitHub App secrets (APP_ID, APP_PRIVATE_KEY) nor cross_repo_token were passed — the other repository cannot be read."
+            echo "::error::The GitHub App secrets (APP_ID, APP_PRIVATE_KEY) were not passed — the other repository cannot be read."
             exit 1
           fi
 
@@ -188,7 +180,7 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
           OTHER_REPO: ${{ inputs.other_repo }}
-          TOKEN: ${{ steps.app-token.outputs.token || secrets.cross_repo_token }}
+          TOKEN: ${{ steps.app-token.outputs.token }}
         run: bash .github-workflows/shared/resolve-pair-branch.sh
 
       - name: 📥 Checkout ${{ inputs.other_repo }}
@@ -198,7 +190,7 @@ jobs:
           repository: ${{ inputs.other_repo }}
           ref: ${{ steps.pair.outputs.ref }}
           path: ${{ inputs.other_repo_dir }}
-          token: ${{ steps.app-token.outputs.token || secrets.cross_repo_token }}
+          token: ${{ steps.app-token.outputs.token }}
           persist-credentials: false
 
       - name: 🔍 Compare
