@@ -26,6 +26,14 @@ on:
         required: false
         type: boolean
         default: false
+      private_repositories:
+        description: >-
+          Names of the private repositories of the organisation the Docker build downloads from
+          (e.g. render for its schema), comma separated. The build then gets a GitHub App token for
+          them as GH_TOKEN. Empty means none: a build that needs no private repository gets no token.
+        required: false
+        type: string
+        default: ''
     secrets:
       AWS_ROLE_ARN:
         description: 'AWS IAM Role ARN for OIDC authentication'
@@ -45,8 +53,14 @@ on:
       DOCKER_HUB_TOKEN:
         description: 'Docker Hub access token'
         required: false
+      APP_ID:
+        description: 'ID of the organisation GitHub App (Contents: read) that makes the GH_TOKEN of the build when private_repositories is set. Preferred.'
+        required: false
+      APP_PRIVATE_KEY:
+        description: 'Private key of that GitHub App (the whole .pem content)'
+        required: false
       GH_TOKEN:
-        description: 'GitHub token for downloading assets from private repos (e.g. render schema)'
+        description: 'Deprecated fallback while callers move to the GitHub App: a token of a person for downloading assets from private repos (e.g. render schema)'
         required: false
     outputs:
       version:
@@ -382,13 +396,41 @@ jobs:
             echo "🏗️ $ECR_REPOSITORY:$VERSION is not in ECR yet — building it."
           fi
 
+      # The Docker build may download from private repositories of the organisation. The App token
+      # is made only when the caller names them; otherwise the old GH_TOKEN of a person, if passed.
+      # The `secrets` context cannot be read in an `if:`, so its presence becomes an output here.
+      # Only the emptiness of a value is ever printed.
+      - name: 🔎 Does the build get an App token?
+        id: build-access
+        if: steps.existing_image.outputs.present != 'true'
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          PRIVATE_REPOSITORIES: ${{ inputs.private_repositories }}
+        run: |
+          if [ -n "$PRIVATE_REPOSITORIES" ] && [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 🔑 GitHub App token for the private repositories of the build
+        id: app-token
+        if: steps.build-access.outputs.app == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.private_repositories }}
+
       - name: 🏗️ Build Docker image
         if: steps.existing_image.outputs.present != 'true'
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           ECR_REPOSITORY: ${{ inputs.ecr_repository }}
           VERSION: ${{ steps.version.outputs.version }}
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GH_TOKEN }}
           # The released image is built here. Without the token this step fails with a 401 for
           # any service that depends on a private @tec42 package.
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
