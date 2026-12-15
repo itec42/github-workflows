@@ -37,7 +37,8 @@ jobs:
         Makefile
         .github/workflows/ci.yml
     secrets:
-      cross_repo_token: ${{ secrets.GH_PAT }}
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
 ```
 
 | Input | Required | Purpose |
@@ -52,7 +53,8 @@ jobs:
 
 | Secret | Purpose |
 |--------|---------|
-| `cross_repo_token` | Token that can read the other repository |
+| `APP_ID`, `APP_PRIVATE_KEY` | The organisation GitHub App that can read the other repository (*Contents: read*, installed on it): the workflow makes a token for that one repository, which lives for the job. Organisation secrets, visible to the calling repository |
+| `cross_repo_token` | Deprecated fallback: a token of a person that can read the other repository. Ignored when the App secrets are passed |
 | `node_auth_token` | No. `secrets.GITHUB_TOKEN`, for a target that builds the caller's Docker image and installs private `@itec42` packages |
 
 ## Rules the workflow keeps

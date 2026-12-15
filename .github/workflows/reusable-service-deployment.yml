@@ -99,6 +99,11 @@ on:
         required: false
         type: string
         default: 'eu-central-1'
+      private_repositories:
+        description: 'Names of the private repositories of the organisation the Docker build downloads from (e.g. render), comma separated; empty means none. See reusable-release-ecr.yml'
+        required: false
+        type: string
+        default: ''
       use_ssh_agent:
         description: 'Whether the Terraform needs the private tf-module-* repositories (fetched with the GitHub App token; APP_ID and APP_PRIVATE_KEY are then required)'
         required: false
@@ -185,12 +190,15 @@ jobs:
       compose_files: ${{ inputs.compose_files }}
       aws_region: ${{ inputs.aws_region }}
       skip_tests: ${{ inputs.skip_tests }}
+      private_repositories: ${{ inputs.private_repositories }}
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
       DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
       DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
 
   # ============================================================================
