@@ -15,7 +15,6 @@
     "release": true,
     "releaseName": "Release ${version}"
   },
-  "increment": "conventional",
   "npm": {
     "publish": false,
     "ignoreVersion": true
