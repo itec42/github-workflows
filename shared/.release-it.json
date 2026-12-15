@@ -1,13 +1,15 @@
 {
   "$schema": "https://unpkg.com/release-it/schema/release-it.json",
   "git": {
-    "commitMessage": "chore: release ${version} [skip ci]",
     "tagName": "${version}",
     "tagAnnotation": "Release ${version}",
     "tagPrefix": "",
     "tagMatch": "[0-9]*.[0-9]*.[0-9]*",
     "requireBranch": "main",
-    "requireCleanWorkingDir": true
+    "requireCleanWorkingDir": true,
+    "commit": false,
+    "tag": true,
+    "push": true
   },
   "github": {
     "release": true,
@@ -15,7 +17,8 @@
   },
   "increment": "conventional",
   "npm": {
-    "publish": false
+    "publish": false,
+    "ignoreVersion": true
   },
   "hooks": {
     "before:init": [],
@@ -62,8 +65,7 @@
           }
         ]
       },
-      "infile": "CHANGELOG.md",
-      "header": "# Changelog",
+      "infile": false,
       "ignoreRecommendedBump": false
     }
   }
