@@ -119,13 +119,12 @@ jobs:
 
       - name: 🐳 Build Docker images
         env:
-          # Read by the service's compose file as a build argument. A BuildKit secret would keep
-          # it out of the intermediate images too, but that needs the buildx plugin, and this
-          # toolchain runs entirely in Docker with no local plugin installs. Verified: the token
-          # appears in the history of the dev and builder stages, and NOT in the production image
-          # that gets pushed — multi-stage keeps the final history to the last stage only.
-          # Empty when the caller passes nothing, which is correct for services with no private
-          # dependencies.
+          # Read by the service's compose file and handed to `npm ci` as the BuildKit secret
+          # `npm_token` (`build.secrets`, `environment: NODE_AUTH_TOKEN`): it is in no layer and in
+          # no image history, intermediate stages included. A service that still declares it as a
+          # build argument leaves it in the history of its dev and builder stages (not in the
+          # production image). The runner has buildx. Empty when the caller passes nothing, which
+          # is correct for services with no private dependencies.
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
         run: docker compose $(echo "${{ inputs.compose_files }}" | sed 's/ / -f /g' | sed 's/^/-f /') build ${{ inputs.service_name }}
 
