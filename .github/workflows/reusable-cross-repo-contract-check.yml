@@ -68,7 +68,7 @@ on:
       node_auth_token:
         description: >
           Token for installing private @itec42 packages from GitHub Packages when the make target builds
-          the caller's Docker image (read by the compose file as a build argument). Pass secrets.GITHUB_TOKEN
+          the caller's Docker image (read by the compose file as a BuildKit secret). Pass secrets.GITHUB_TOKEN
           and give the calling job `packages: read`. Leave it out for a target that builds nothing.
         required: false
 

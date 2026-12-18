@@ -99,7 +99,7 @@ jobs:
 
       - name: 🐳 Build Docker images
         env:
-          # Read by the service's compose file as a build argument, same as in
+          # Read by the service's compose file (as the BuildKit secret `npm_token`), same as in
           # reusable-ci-docker.yml. Empty when the caller passes nothing, which is correct for
           # services with no private dependencies.
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
