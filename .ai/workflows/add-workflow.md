@@ -1,292 +1,31 @@
-# Workflow: Add New Reusable Workflow — github-workflows
+# Add or change a reusable workflow
 
-**Version**: 1.0.0  
-**Last Updated**: 26. März 2026
+The steps and files for adding or changing a reusable workflow in this repository; platform rules are not repeated here.
 
----
+## Before you start
 
-## Overview
+- A merge is live in every caller at once. For an existing workflow, keep inputs, secrets and outputs compatible: a new input gets a default, a removed or renamed one breaks callers. Look at the callers' `uses:` lines (search the organisation for the file name) before you change an interface.
+- Read the closest existing workflow and copy its conventions. Rules for workflow files and production safety: `Platform, chapter 8, operations standards, section "Workflow files and the safety of production"`; for the pipeline: `Platform, chapter 8, operations standards, section "Principles of the pipeline"`.
 
-How to create a new reusable GitHub Actions workflow in this repository.
+## Add a workflow
 
----
+1. Create `.github/workflows/reusable-<scope>-<action>.yml` with `on: workflow_call`, its `inputs`, `secrets` and, if callers need a result, `outputs`. Give every input a `description`; set `permissions` explicitly and as narrow as the jobs allow.
+2. A script that is more than a few lines, or that needs a test, goes into `shared/` with a self-test `tests/run-<name>.sh` and a job in `ci.yml` ([../context/08-testing.md](../context/08-testing.md)). The workflow then checks this repository out (see `reusable-terraform-check.yml` for the pattern) and runs the script from there; it is read from `main`.
+3. An untrusted value (a branch name, a pull request title, an input) is never expanded inside `run:`; pass it through `env:` and quote it.
+4. A workflow that calls another one does it by local path (`./.github/workflows/<file>`), as `reusable-service-deployment.yml` does.
+5. Add the workflow to the caller documentation: a section in `README.md` and, when callers need a guide, a file in `examples/`. The `description` of each input and secret in the workflow file is the source of truth; the README summarises it.
+6. Add the file to the structure and catalogue in this `.ai`: [../context/06-project-structure.md](../context/06-project-structure.md), [../context/02-architecture.md](../context/02-architecture.md), and a scenario file when the workflow has traps.
 
-## Architecture
+## Check it
 
-```
-.github/workflows/
-    ↓
-reusable-{scope}-{action}.yml    # New workflow
-    ↓
-shared/                           # Shared config (optional)
-    ↓
-examples/                         # Usage documentation
-```
+1. `bash tests/run.sh`, `bash tests/run-resolve-pair-branch.sh`, `bash tests/run-terraform-present.sh`.
+2. actionlint against the baseline ([../context/07-development.md](../context/07-development.md)): a new workflow must add no finding; do not enlarge the baseline for new code.
+3. Try it in one caller by pointing its `uses:` at your branch, in a pull request of that caller. Nothing else runs the workflow.
 
----
+## Open the pull request
 
-## Steps
+Open it into `main`; the CI is informational, not a gate. Say in the description which caller you tried it in and what you saw. After the merge the workflow is live at `@main` for any caller that references it.
 
-### Step 1: Create Workflow File
+## Change an existing workflow
 
-**File:** `.github/workflows/reusable-{name}.yml`
-
-```yaml
-name: Descriptive Workflow Name
-
-on:
-  workflow_call:
-    inputs:
-      required_input:
-        description: 'What this input does'
-        required: true
-        type: string
-      optional_input:
-        description: 'Optional parameter'
-        required: false
-        type: string
-        default: 'default-value'
-      boolean_input:
-        description: 'Toggle feature'
-        required: false
-        type: boolean
-        default: false
-      number_input:
-        description: 'Numeric value'
-        required: false
-        type: number
-        default: 3000
-    secrets:
-      AWS_ROLE_ARN:
-        description: 'IAM Role for OIDC authentication'
-        required: true
-      OPTIONAL_SECRET:
-        description: 'Optional secret'
-        required: false
-    outputs:
-      result:
-        description: 'What this workflow outputs'
-        value: ${{ jobs.main.outputs.result }}
-
-permissions:
-  id-token: write    # For OIDC (if using AWS)
-  contents: read     # For checkout
-
-jobs:
-  main:
-    name: Job Name
-    runs-on: ubuntu-latest
-    outputs:
-      result: ${{ steps.main-step.outputs.value }}
-    
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@v4
-      
-      - name: 🔐 Configure AWS credentials
-        if: ${{ secrets.AWS_ROLE_ARN != '' }}
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: eu-central-1
-          role-session-name: GitHubActions
-      
-      - name: 🚀 Main Step
-        id: main-step
-        run: |
-          echo "Processing ${{ inputs.required_input }}..."
-          RESULT="success"
-          echo "value=$RESULT" >> $GITHUB_OUTPUT
-      
-      - name: 📊 Summary
-        if: always()
-        run: |
-          echo "### Workflow Summary 📊" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Input:** ${{ inputs.required_input }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Status:** ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
-```
-
-### Step 2: Define Input Types
-
-**Available types:**
-```yaml
-inputs:
-  string_input:
-    type: string     # Text value
-  boolean_input:
-    type: boolean    # true/false
-  number_input:
-    type: number     # Numeric value
-```
-
-**Validation patterns:**
-```yaml
-# Required input
-required_input:
-  required: true
-
-# Optional with default
-optional_input:
-  required: false
-  default: 'default-value'
-```
-
-### Step 3: Define Outputs
-
-```yaml
-on:
-  workflow_call:
-    outputs:
-      version:
-        description: 'Released version'
-        value: ${{ jobs.release.outputs.version }}
-      success:
-        description: 'Whether operation succeeded'
-        value: ${{ jobs.main.outputs.success }}
-
-jobs:
-  release:
-    outputs:
-      version: ${{ steps.version.outputs.value }}
-    steps:
-      - id: version
-        run: echo "value=v1.2.3" >> $GITHUB_OUTPUT
-```
-
-### Step 4: Add Error Handling
-
-```yaml
-steps:
-  - name: Validate inputs
-    run: |
-      if [ -z "${{ inputs.required_input }}" ]; then
-        echo "❌ Error: required_input is empty"
-        exit 1
-      fi
-
-  - name: Main operation
-    id: operation
-    continue-on-error: false
-    run: |
-      # Operation that might fail
-      some_command || exit 1
-
-  - name: Cleanup on failure
-    if: failure()
-    run: |
-      echo "Cleaning up after failure..."
-```
-
-### Step 5: Create Usage Documentation
-
-**File:** `examples/{workflow-name}.md`
-
-```markdown
-# Using {Workflow Name}
-
-## Prerequisites
-- List requirements
-
-## Basic Usage
-\`\`\`yaml
-jobs:
-  example:
-    uses: ivodenwag/github-workflows/.github/workflows/reusable-{name}.yml@v2.0.0
-    with:
-      required_input: value
-    secrets:
-      AWS_ROLE_ARN: \${{ secrets.AWS_ROLE_ARN }}
-\`\`\`
-
-## Inputs Reference
-| Input | Required | Default | Description |
-|-------|----------|---------|-------------|
-| `required_input` | Yes | — | Description |
-
-## Outputs
-| Output | Description |
-|--------|-------------|
-| `result` | What it returns |
-```
-
-### Step 6: Test Workflow
-
-**In a test service repo:**
-```yaml
-# .github/workflows/test-new-workflow.yml
-name: Test New Workflow
-
-on:
-  workflow_dispatch:
-
-jobs:
-  test:
-    uses: ivodenwag/github-workflows/.github/workflows/reusable-{name}.yml@feature/new-workflow
-    with:
-      required_input: 'test-value'
-    secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-```
-
-### Step 7: Create Release
-
-```bash
-git add .
-git commit -m "feat: add new workflow for X"
-git push origin feature/new-workflow
-
-# After PR merge
-git checkout main
-git pull
-git tag v2.1.0
-git push origin v2.1.0
-```
-
----
-
-## ✅ Checklist
-
-- [ ] Workflow file created with `workflow_call` trigger
-- [ ] All inputs documented with descriptions
-- [ ] Required secrets defined
-- [ ] Outputs defined and documented
-- [ ] Error handling implemented
-- [ ] Permissions block added
-- [ ] Summary step for GitHub Actions UI
-- [ ] Usage documentation in `examples/`
-- [ ] Tested with service repository
-- [ ] Version tagged after merge
-
----
-
-## Best Practices
-
-### Naming
-```
-reusable-{scope}-{action}.yml
-Examples:
-  reusable-ci-docker.yml
-  reusable-release-ecr.yml
-  reusable-terraform-deploy.yml
-```
-
-### Emoji Prefixes for Steps
-```
-📥 Checkout
-🔐 Authentication/Secrets
-🐳 Docker operations
-🏗️ Build operations
-🧪 Test operations
-🚀 Deploy operations
-📊 Summary/Reporting
-✅ Validation
-❌ Error handling
-```
-
-### Input Validation
-```yaml
-- name: ✅ Validate inputs
-  run: |
-    [[ -n "${{ inputs.service_name }}" ]] || { echo "service_name required"; exit 1; }
-```
+Same checks. Also update the workflow's section in `README.md` and its example, and the scenario file that names it. A change to a shared script is tried by its self-test only (the callers read it from `main`).

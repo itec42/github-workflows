@@ -1,268 +1,57 @@
-# Troubleshooting — github-workflows
-
-**Version**: 1.0.0  
-**Last Updated**: 26. März 2026
-
----
-
-## Common Issues
-
-### Workflow not triggered
-
-**Symptom**: Push to main doesn't trigger workflow
-
-**Causes & Solutions**:
-
-1. **Branch protection**: Check if required checks are blocking
-2. **Path filters**: Verify `paths` filter matches changed files
-3. **Workflow disabled**: Check Actions tab → Enable workflow
-
-```yaml
-# Check your trigger configuration
-on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'  # Only triggers for src/ changes
-```
-
----
-
-### OIDC Authentication fails
-
-**Symptom**: `Error: Not authorized to perform sts:AssumeRoleWithWebIdentity`
-
-**Causes & Solutions**:
-
-1. **Trust policy**: Verify IAM role trust policy includes GitHub OIDC
-   ```json
-   {
-     "Effect": "Allow",
-     "Principal": {
-       "Federated": "arn:aws:iam::ACCOUNT:oidc-provider/token.actions.githubusercontent.com"
-     },
-     "Action": "sts:AssumeRoleWithWebIdentity",
-     "Condition": {
-       "StringEquals": {
-         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
-       },
-       "StringLike": {
-         "token.actions.githubusercontent.com:sub": "repo:ORG/REPO:*"
-       }
-     }
-   }
-   ```
-
-2. **Permissions**: Add `id-token: write` to workflow
-   ```yaml
-   permissions:
-     id-token: write
-   ```
-
-3. **Role ARN**: Verify `AWS_ROLE_ARN` secret is correct
-
----
-
-### ECR Push fails
-
-**Symptom**: `denied: Your authorization token has expired`
-
-**Solution**: Login to ECR before push
-
-```yaml
-- uses: aws-actions/amazon-ecr-login@v2
-- run: docker push $ECR_URI
-```
-
----
-
-### Release-it creates no release
-
-**Symptom**: Workflow runs but no version created
-
-**Causes & Solutions**:
-
-1. **No conventional commits**: Use `feat:`, `fix:`, etc.
-   ```bash
-   # Bad
-   git commit -m "added feature"
-   
-   # Good
-   git commit -m "feat: add new feature"
-   ```
-
-2. **Not on main branch**: release-it requires `main`
-   ```json
-   "git": { "requireBranch": "main" }
-   ```
-
-3. **No changes since last tag**: 
-   ```bash
-   git log $(git describe --tags --abbrev=0)..HEAD --oneline
-   ```
-
----
-
-### Create Release retries, or fails after 3 attempts (daily-business-US-063)
-
-**Symptom**: The `Create Release` job's log shows `── release-it attempt 2/3 ──` (or 3/3), or ends
-in `::error::release-it could not push after 3 attempts`.
-
-**Cause**: an *ordinary* merge of a different PR landed on `main` while this run's own release-it
-was still computing its version bump — a real, unavoidable race in any repo with more than one
-active contributor, and one that gets more common, not less, the more merges land close together
-(Nx IT's own merges included). Merging a PR is a plain git operation on GitHub, never gated by any
-workflow's `concurrency:` group (that only serializes two runs of *this* workflow against each
-other, which already works correctly and is a separate thing — see
-`reusable-service-deployment.yml`'s own top-of-file comment).
-
-**This is expected, self-healing behavior, not a bug to work around**: the step re-fetches `main`'s
-current tip and retries, up to 3 times, and on success releases whatever is on `main` by then —
-including the commit that raced it. No developer action needed for a retry that eventually
-succeeds; nothing to look for beyond the log line itself.
-
-**If it still fails after 3 attempts** (three-plus merges landing inside the same short window —
-rare, but the whole reason this note exists): the merge was **not released or deployed**. Re-run
-the workflow once `main` has settled, or push a new commit to retrigger. The hourly deployment-
-drift check (`reusable-deployment-drift-check.yml`) remains the outer safety net if this is somehow
-still missed — it compares what `main` claims is released against what's actually running.
-
----
-
-### CodeDeploy deployment fails
-
-**Symptom**: `Deployment already in progress`
-
-**Solution**: Wait or cancel existing deployment
-
-```bash
-# List active deployments
-aws deploy list-deployments \
-  --application-name APP_NAME \
-  --deployment-group-name DG_NAME \
-  --include-only-statuses InProgress
-
-# Cancel deployment
-aws deploy stop-deployment --deployment-id DEPLOYMENT_ID
-```
-
----
-
-### Task Definition not found
-
-**Symptom**: `An error occurred: task definition not found`
-
-**Solution**: Verify task family exists
-
-```bash
-aws ecs list-task-definitions --family-prefix FAMILY_NAME
-```
-
----
-
-### Docker build fails
-
-**Symptom**: `failed to solve: failed to compute cache key`
-
-**Causes & Solutions**:
-
-1. **Missing Dockerfile**: Check path `.docker/Dockerfile`
-2. **Missing context files**: Ensure all files exist
-3. **Cache issues**: Try without cache
-   ```yaml
-   - run: docker compose build --no-cache
-   ```
-
----
-
-### Tests fail in CI but pass locally
-
-**Symptom**: Tests pass on local machine but fail in GitHub Actions
-
-**Causes & Solutions**:
-
-1. **Missing secrets**: CI uses dummy secrets
-   ```yaml
-   - run: |
-       mkdir -p secrets
-       echo "dummy" > secrets/database_password.txt
-   ```
-
-2. **Service startup timing**: Add health checks
-   ```yaml
-   - run: |
-       docker compose up -d
-       sleep 10  # Wait for services
-   ```
-
-3. **Environment differences**: Check Node/Docker versions
-
----
-
-## Debug Tools
-
-### Enable Debug Logging
-
-Add repository secret:
-```
-ACTIONS_STEP_DEBUG=true
-ACTIONS_RUNNER_DEBUG=true
-```
-
-### View Full Logs
-
-```yaml
-- name: Debug
-  run: |
-    echo "GitHub Context:"
-    echo '${{ toJSON(github) }}'
-    
-    echo "Inputs:"
-    echo '${{ toJSON(inputs) }}'
-```
-
-### Check AWS Configuration
-
-```yaml
-- name: Debug AWS
-  run: |
-    aws sts get-caller-identity
-    aws iam list-attached-role-policies --role-name ROLE_NAME
-```
-
-### Inspect Docker
-
-```yaml
-- name: Debug Docker
-  run: |
-    docker images
-    docker ps -a
-    docker compose logs
-```
-
----
-
-## Error Messages Reference
-
-| Error | Cause | Solution |
-|-------|-------|----------|
-| `workflow_call is not a recognized event` | Invalid workflow syntax | Check YAML indentation |
-| `Required input 'X' not provided` | Missing input | Add required input to caller |
-| `Resource not accessible by integration` | Missing permissions | Add `permissions:` block |
-| `Process completed with exit code 1` | Step failed | Check step logs |
-| `Error: HttpError: Not Found` | Wrong repository/path | Verify repository and ref |
-
----
-
-## Getting Help
-
-1. **Check workflow logs**: Expand failed step
-2. **Enable debug mode**: Add `ACTIONS_STEP_DEBUG` secret
-3. **Review examples**: Check `examples/` directory
-4. **Open issue**: Provide workflow logs + error message
-
----
-
-## Further Documentation
-
-[Quick Start](00-quick-start.md) | [Development](07-development.md) | [Architecture](02-architecture.md)
+# Troubleshooting: github-workflows
+
+Real failure messages and states of the workflows, the shared scripts and the repository's own CI, with cause and fix. The text is quoted from the code.
+
+Pipeline of a service: [02-architecture.md](02-architecture.md). Changing a check: [07-development.md](07-development.md), [08-testing.md](08-testing.md).
+
+## Deployment and release
+
+| Message or state | Where | Cause | Fix |
+|---|---|---|---|
+| `Deployment <id> has been in progress for more than <n>s.` | ecs-codedeploy, wait for a free deployment group | Another deployment holds the group longer than the fixed ceiling of the wait loop (the job waits and polls, it does not fail at once) | Stuck deployment: stop it in the CodeDeploy console. Ceiling too low: it is set in the workflow file, not an input |
+| `AppSpec not found at: <path>` | ecs-codedeploy | The service repository has no AppSpec at `appspec_path` | Add the file; the service owns it |
+| `Deployment <id> did not resolve within 1800s.` | ecs-codedeploy | CodeDeploy gave no end state in 30 minutes; treated as a failure | Read the deployment in the CodeDeploy console |
+| `The deployment's outcome could not be confirmed as successful — failing`, then `Deployment failed - check AWS CodeDeploy console for details` | ecs-codedeploy | Failed, rolled back or unresolved deployment; every dependent job (including Lambda deploys) is skipped | CodeDeploy console, deployment of this run |
+| `The deployment reported success, but the service is not running the image this run built.` | ecs-codedeploy | Green deployment, but the running image differs from the expected one | Compare the printed expected and running image; find the run that built the running one |
+| `The input for <NAME> is empty (cluster_name, service_name, task_family, container_name, ecr_repository, image_tag must all be set).` | ecs-rolling | A caller left a required value empty (for example staging values unset) | Set the input in the caller |
+| `<service> did not become stable: the wait ran out (about 10 minutes) or the call failed.` | ecs-rolling | Service not stable in about 10 minutes, or the AWS call failed (permission, wrong name, throttling); the AWS CLI message follows | Read the message printed below it; check the ECS service events |
+| `<service> is stable but did not take the new task definition (rollout state <state>).` | ecs-rolling | Stable, but the PRIMARY deployment is not the new task definition | ECS console, service deployments |
+| `Task failed with exit code <n>` | ecs-run-task | The container of the one-off task exited non-zero | The log of the task |
+| `release-it could not push after <n> attempts` ... `This merge was NOT released or deployed.` | release-ecr | `main` moved under release-it (concurrent merges) on every attempt | Re-run the workflow once `main` is quiet, or push a new commit. A single `release-it failed on attempt <n>` warning is a retry, not an error |
+| `main released <x>, but <y> is running.` | deployment-drift-check (scheduled in the caller) | A merged change is not running (likely causes: the pipeline failed after tagging, or a deployment was skipped) | Find the deploy run of the merge that produced `<x>`. A deliberate stop: the caller passes the `intentionally_paused` input (see the workflow file) |
+| `Failed to trigger tf-aws-api deploy (HTTP <code>)` | trigger-api-gateway-deploy | The dispatch did not answer 204 (likely causes: App not installed on that repository, missing Actions write permission, or the workflow missing there) | Check the App installation and permissions |
+| `The GitHub App secrets (TRIGGER_APP_ID, TRIGGER_APP_PRIVATE_KEY) were not passed` | trigger-api-gateway-deploy | Secrets not handed to the call | Pass them by name in the caller |
+
+## Terraform
+
+| Message or state | Where | Cause | Fix |
+|---|---|---|---|
+| `use_ssh_agent is set but the GitHub App secrets (APP_ID, APP_PRIVATE_KEY) were not passed` | terraform-deploy | Private modules need the App token; secrets are not inherited | Pass both secrets by name |
+| `<address> would be destroyed and could NOT be recreated.` then `Refusing to apply.` | terraform-deploy, check of ECS service replacements | The plan replaces an ECS service whose target group has no load balancer attached | Attach a listener to the target group, re-run |
+| `target group ARN is not known at plan time, cannot verify` or `could not read <arn>. Treating as unsafe.` | terraform-deploy | Unknown ARN or no permission to read it; both count as unsafe | Verify by hand with the printed `aws elbv2` command, then fix the cause |
+| `Found errored.tfstate — attempting state push recovery...` | terraform-deploy, after a failed apply | Apply failed and wrote a local state | The step pushes it; still find why the apply failed |
+| `no such directory: <dir>` or `no *.tf under: <dir>` | `shared/terraform-present.sh` | Directory missing or without Terraform; terraform-check logs `No .tf files under '<dir>' — nothing to check.` and skips | Pass the right directory input; none needed if the service has no Terraform |
+| `The GitHub App secrets (APP_ID, APP_PRIVATE_KEY) were not provided — formatting was checked, validation was not.` | terraform-check | Notice, not a failure: `init` of private modules was skipped | Pass the secrets to get validation |
+
+## Build, publish and contract checks
+
+| Message or state | Where | Cause | Fix |
+|---|---|---|---|
+| `<dist_entry> is missing or empty.` | npm-publish | The build ran in the container without a bind mount, so output stayed inside | `build_compose_files` must include an override that mounts the workspace, not the CI compose files |
+| `package.json says <a> but the release tag is <b>.` | npm-publish | Manifest and tag disagree; publishing would spend the version permanently | Find why `npm version` did not set the tag |
+| 403 on installing a private package in a build | ci-docker, release-ecr, cross-repo | The calling job lacks `packages: read`, or `NODE_AUTH_TOKEN` was not passed (`secrets.GITHUB_TOKEN`) | Give the job `packages: read`, pass the token |
+| `The GitHub App secrets (APP_ID, APP_PRIVATE_KEY) were not passed — the other repository cannot be read.` | cross-repo-contract-check | Secrets not handed to the call | Pass them by name |
+| `Pull request from a fork — the cross checkout is skipped.` / `No file of this contract changed — nothing to compare.` | cross-repo-contract-check | Notices; the check did not run on purpose | None |
+| `Health check failed` | deploy-ecr | The container did not answer 200 on the health path | The container logs printed below it |
+| `the check passed on the planted fixture` or `the check missed <file:line>` | check-no-plain-http-internal | The scan no longer finds the planted plain-HTTP lines | Fix the scan; read `tests/run.sh` |
+| a plain `http://` line reported by the scan | `shared/check-no-plain-http-internal.sh` | Internal address over HTTP | Use HTTPS, or mark the line `plaintext-ok: <reason>` |
+
+## The repository's own CI
+
+| Message or state | Cause | Fix |
+|---|---|---|
+| `This change introduces actionlint findings that are not in the baseline.` | A new rule, a new file, or one more finding of a rule in a file | Fix the finding, or regenerate `.github/actionlint-baseline.txt` and say why in the pull request |
+| `Only removals — please commit the regenerated baseline.` | Notice; the job is green | Regenerate with the command the job prints |
+| `actionlint did not run (exit <n>)` | Image pull or run failed (exit above 1) | Re-run; read `actionlint.err` printed below |
+| CI did not start | It runs only when the listed paths change; documentation-only pull requests start nothing | None |
+| Red CI, merge button still active | No required status check ([12-infrastructure.md](12-infrastructure.md)) | Do not merge red |

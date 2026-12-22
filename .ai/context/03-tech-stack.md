@@ -1,127 +1,25 @@
-# Tech Stack — github-workflows
+# Tech Stack
 
-**Version**: 1.0.0  
-**Last Updated**: 26. März 2026
+This file names the actions, runners and tools the workflows use and how they are pinned; the pinned values stand in the workflow files.
 
----
+## Actions
 
-## Core Technologies
+- GitHub-owned: `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`, `actions/download-artifact`, `actions/create-github-app-token`.
+- Third party: `aws-actions/configure-aws-credentials`, `aws-actions/amazon-ecr-login`, `docker/login-action`, `hashicorp/setup-terraform`, `softprops/action-gh-release`.
+- Every action is pinned by a major-version tag (`@v4`). None is pinned by commit hash and none by branch. Platform, chapter 8, operations standards, section "Pins by kind of dependency" asks for the hash; this is a deviation on the register.
+- The repository allows only selected actions (a setting, not a file); a new third-party action must be added there first.
 
-| Technology | Version | Purpose |
-|------------|---------|---------|
-| GitHub Actions | N/A | CI/CD platform |
-| YAML | 1.2 | Workflow definition |
-| Bash | 5.x | Script execution |
-| Docker | 24.x | Container builds |
-| AWS CLI | 2.x | AWS interactions |
-| Terraform | 1.16.6 | Infrastructure deployment |
+## Runners and languages
 
----
+- Jobs run on `ubuntu-latest`. The desktop binary build runs a matrix of `macos-14`, `ubuntu-latest` and `windows-latest`.
+- Node is set with `actions/setup-node`: 20 in the release and desktop jobs, the input `node_version` (default 22) in npm publish.
+- Shell scripts are bash; `jq`, `curl`, `git` and the AWS CLI come from the runner image.
 
-## GitHub Actions Features
+## Tools
 
-### Workflow Types
-
-| Type | Trigger | Usage |
-|------|---------|-------|
-| `workflow_call` | Called by other workflows | Reusable workflows (this repo) |
-| `workflow_dispatch` | Manual trigger | On-demand execution |
-| `push` | Git push | CI triggers |
-| `pull_request` | PR events | PR validation |
-
-### Key Actions Used
-
-| Action | Version | Purpose |
-|--------|---------|---------|
-| `actions/checkout` | v4 | Clone repository |
-| `actions/setup-node` | v4 | Node.js environment |
-| `actions/upload-artifact` | v4 | Store build artifacts |
-| `aws-actions/configure-aws-credentials` | v4 | AWS OIDC authentication |
-| `aws-actions/amazon-ecr-login` | v2 | ECR authentication |
-| `hashicorp/setup-terraform` | v3 | Terraform CLI |
-
----
-
-## AWS Services
-
-| Service | Purpose |
-|---------|---------|
-| ECR | Docker image registry |
-| ECS | Container orchestration |
-| CodeDeploy | Blue/Green deployments |
-| IAM (OIDC) | Secure authentication |
-| S3 | Terraform state backend |
-| Secrets Manager | Application secrets |
-
----
-
-## Release Tools
-
-### release-it
-
-Semantic versioning and release management.
-
-**Configuration**: `shared/.release-it.json`
-
-**Features**:
-- Conventional Commits analysis
-- Automatic version bumping (major/minor/patch)
-- Git tag creation
-- GitHub Release creation
-- Changelog generation
-
-**Commit Types**:
-| Type | Version Bump | Section |
-|------|-------------|---------|
-| `feat:` | Minor | ✨ Features |
-| `fix:` | Patch | 🐛 Bug Fixes |
-| `perf:` | Patch | ⚡ Performance |
-| `docs:` | None | 📚 Documentation |
-| `refactor:` | None | ♻️ Refactoring |
-| `test:` | None | 🧪 Tests |
-| `chore:` | None | 🔧 Chores |
-| `BREAKING CHANGE:` | Major | 💥 Breaking |
-
----
-
-## Docker
-
-### Build Strategy
-
-```yaml
-# Multi-stage build via docker-compose
-docker compose -f docker-compose.yml build $SERVICE_NAME
-```
-
-### Image Tagging
-
-| Tag | When | Example |
-|-----|------|---------|
-| Version | Release created | `v1.2.3` |
-| Branch-SHA | No release | `main-a1b2c3d4` |
-
----
-
-## Authentication
-
-### AWS OIDC (No Static Credentials)
-
-```yaml
-- uses: aws-actions/configure-aws-credentials@v4
-  with:
-    role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-    aws-region: eu-central-1
-    role-session-name: GitHubActions
-```
-
-**Benefits**:
-- No access keys in secrets
-- Short-lived credentials
-- Audit trail via CloudTrail
-- Role-based access control
-
----
-
-## Further Documentation
-
-[Overview](01-overview.md) | [Architecture](02-architecture.md) | [Development](07-development.md)
+- `release-it` with `@release-it/conventional-changelog`, configured by `shared/.release-it.json`, installed with `npm install` at run time without a version. Tags have no `v` prefix.
+- Terraform through `hashicorp/setup-terraform`; the input `terraform_version` has the same default in three workflows (see [04-principles](04-principles.md)).
+- Docker Compose and `make` in the caller's repository run lint, type-check, build and test.
+- `actionlint` runs in `ci.yml` from the image `rhysd/actionlint:latest`, a floating tag, which is a deviation on the register. Existing findings are accepted in `.github/actionlint-baseline.txt`; a new finding fails the check.
+- `caxa` packs the desktop CLI binaries.
+- No Dependabot configuration exists in this repository; a deviation on the register.

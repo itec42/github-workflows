@@ -1,258 +1,55 @@
 # Development — github-workflows
 
-**Version**: 1.0.0  
-**Last Updated**: 26. März 2026
+The edit loop for this repository: the checks that run on a pull request, actionlint and its baseline, how a change is tried before it is merged, and what the repository does today with branches and releases.
 
----
+## The edit loop
+Branch from `main`, edit, run the self-tests ([00-quick-start.md](00-quick-start.md)) and actionlint (below), update `README.md` and the matching `examples/` file when the interface or behaviour changes, open a pull request, read the CI result, merge.
 
-## Development Workflow
+## The CI on a pull request
 
-### 1. Create Feature Branch
+`.github/workflows/ci.yml` runs on a pull request that changes `.github/workflows/**`, `.github/actionlint-baseline.txt`, `shared/**` or `tests/**` (and on manual dispatch). A pull request that changes only `README.md`, `examples/` or `.ai/` starts no CI. Its jobs: actionlint against the baseline, `tests/run-terraform-present.sh`, `tests/run-resolve-pair-branch.sh`.
 
-```bash
-git checkout -b feature/new-workflow
-```
+`.github/workflows/check-no-plain-http-internal.yml` runs `tests/run.sh`'s two assertions (also on push to `main`) for changes to the check script, its fixtures or that workflow file.
 
-### 2. Develop Workflow
+Neither is a merge gate: the active ruleset requires a pull request and no status check, and a check of a path-filtered workflow must not be required (the reason is in the decision record linked from [arc42-map.md](arc42-map.md)). A pull request can be merged red or before the CI has finished. The red result is yours to act on.
 
-Create or modify workflow in `.github/workflows/`:
+## actionlint and its baseline
 
-```yaml
-# .github/workflows/reusable-new-workflow.yml
-name: New Workflow
+actionlint runs as the container `rhysd/actionlint:latest` (an unpinned tag), so Docker is needed locally. The baseline is `.github/actionlint-baseline.txt`: the accepted findings, one line per file and rule with a count, without line numbers. The job compares the current findings to it:
 
-on:
-  workflow_call:
-    inputs:
-      param1:
-        description: 'Description'
-        required: true
-        type: string
-    secrets:
-      SECRET1:
-        required: false
+- a finding that is not in the baseline, or one more of a known rule in a file, fails the job;
+- only removals pass with a notice to commit the regenerated baseline;
+- known blind spot: swapping one finding for another of the same rule in the same file passes.
 
-jobs:
-  job1:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: echo "Hello ${{ inputs.param1 }}"
-```
-
-### 3. Test in Service Repository
-
-Reference your branch in a test service:
-
-```yaml
-# In service repo: .github/workflows/test.yml
-jobs:
-  test:
-    uses: ivodenwag/github-workflows/.github/workflows/reusable-new-workflow.yml@feature/new-workflow
-    with:
-      param1: "test-value"
-```
-
-### 4. Create Pull Request
+Regenerate the baseline (the command is also printed by the job):
 
 ```bash
-git add .
-git commit -m "feat: add new workflow for X"
-git push origin feature/new-workflow
+docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest -oneline \
+  | sed -E 's/^([^:]+):[0-9]+:[0-9]+: (.*)$/\1\t\2/' \
+  | sed -E 's/:[0-9]+:[0-9]+:/:/g' | sort | uniq -c | sed -E 's/^ +//' \
+  > .github/actionlint-baseline.txt
 ```
 
-### 5. Merge & Tag
+Commit the regenerated file only when the change removes findings, or when a new finding is deliberate and the pull request says why. The baseline holds shellcheck findings only; nothing checks action pinning or workflow security.
 
-After merge to main:
+## Trying a change before it is merged
 
-```bash
-git checkout main
-git pull
-git tag v2.1.0
-git push origin v2.1.0
-```
+The reusable workflows run only in a caller, so a change is tried there: point one caller's `uses:` at your branch (`...@<branch>`) in a pull request of that caller and read its run. Two traps:
 
----
+- Scripts in `shared/` and `shared/.release-it.json` are always read from `main`, whatever ref the caller names: `reusable-ci-docker.yml`, `reusable-terraform-check.yml` and `reusable-cross-repo-contract-check.yml` (input `script_ref`, default `main`) check out `main` of this repository, and `reusable-release-ecr.yml` and `reusable-npm-publish.yml` download the config from `main`. A change to a shared script is therefore tried by its self-test, not through a branch of the caller.
+- Only `reusable-service-deployment.yml` calls other reusable workflows, by local path, so they resolve to the ref the caller used for it.
 
-## Testing Workflows
+`shared/resolve-pair-branch.sh` is not a way to test this repository. It belongs to `reusable-cross-repo-contract-check.yml`: it picks the branch of the other repository that a contract check reads, the branch of the same name as the pull request's, otherwise `main`, so a change that spans two repositories is checked against its counterpart. Its inputs are environment variables (see the script header); the branch name is untrusted input and is never put on a command line.
 
-### Local Validation
+## The check that no service talks plain HTTP
 
-```bash
-# Validate YAML syntax
-yamllint .github/workflows/*.yml
+`shared/check-no-plain-http-internal.sh [root]` fails when a `.tf`, `.tfvars` or `.github/workflows/*.yml` file holds an `http://` URL to an internal address (an internal service name, the raw load-balancer name, or an interpolation that resolves to one). A line marked `plaintext-ok: <reason>` is skipped. `reusable-ci-docker.yml` runs it in every caller, with no input to switch it off. When you change the script, run `bash tests/run.sh` and extend the fixtures ([08-testing.md](08-testing.md)). The domain it knows is hard-coded in the script.
 
-# Check with actionlint (if installed)
-actionlint
-```
+## Branches, commits, merging, releases
 
-### Test in Fork
+Branch names, one pull request per branch, merge method and commit messages: `Platform, chapter 8, development standards, section "Git, branches and pull requests"`; on branch protection `Platform, chapter 8, development standards, section "Branch protection"`. Rationale for the ruleset: [arc42-map.md](arc42-map.md).
 
-1. Fork this repository
-2. Create workflow in fork
-3. Test with `workflow_dispatch`
-4. Verify all steps pass
+What the repository does today:
 
-### Test with Service
-
-```yaml
-# Temporarily use branch reference
-uses: your-fork/github-workflows/.github/workflows/workflow.yml@your-branch
-```
-
----
-
-## Common Tasks
-
-### Add New Workflow
-
-1. Create file: `.github/workflows/reusable-{name}.yml`
-2. Define `workflow_call` trigger
-3. Add inputs, secrets, outputs
-4. Implement jobs
-5. Test with service
-6. Document in `examples/`
-
-### Update Existing Workflow
-
-1. Create feature branch
-2. Make changes
-3. Test with service using branch reference
-4. Create PR
-5. After merge, tag new version
-
-### Update Shared Config
-
-```bash
-# Edit shared/.release-it.json
-# Workflows download this at runtime via curl
-```
-
-### Add Documentation
-
-1. Create example in `examples/`
-2. Update README.md
-3. Update `.ai/` documentation
-
----
-
-## Workflow Structure Template
-
-```yaml
-name: Descriptive Name
-
-on:
-  workflow_call:
-    inputs:
-      required_input:
-        description: 'What this does'
-        required: true
-        type: string
-      optional_input:
-        description: 'Optional parameter'
-        required: false
-        type: string
-        default: 'default-value'
-    secrets:
-      AWS_ROLE_ARN:
-        description: 'IAM Role for OIDC'
-        required: true
-    outputs:
-      output_name:
-        description: 'What this returns'
-        value: ${{ jobs.main.outputs.result }}
-
-permissions:
-  id-token: write    # For OIDC
-  contents: read     # For checkout
-
-jobs:
-  main:
-    name: Job Name
-    runs-on: ubuntu-latest
-    outputs:
-      result: ${{ steps.step-id.outputs.value }}
-    
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@v4
-      
-      - name: 🔐 Configure AWS
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: eu-central-1
-      
-      - name: 🚀 Main Step
-        id: step-id
-        run: |
-          echo "value=result" >> $GITHUB_OUTPUT
-      
-      - name: 📊 Summary
-        if: always()
-        run: |
-          echo "### Summary 📊" >> $GITHUB_STEP_SUMMARY
-          echo "Status: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
-```
-
----
-
-## Version Tagging
-
-### Semantic Versioning
-
-```bash
-# Patch (bug fixes)
-git tag v2.0.1
-
-# Minor (new features, backward compatible)
-git tag v2.1.0
-
-# Major (breaking changes)
-git tag v3.0.0
-```
-
-### Tag Management
-
-```bash
-# List tags
-git tag -l "v2.*"
-
-# Delete tag (local)
-git tag -d v2.0.0
-
-# Delete tag (remote)
-git push origin :refs/tags/v2.0.0
-
-# Push all tags
-git push origin --tags
-```
-
----
-
-## Debugging
-
-### Enable Debug Logging
-
-In GitHub Actions settings, add secret:
-```
-ACTIONS_STEP_DEBUG=true
-```
-
-### View Workflow Runs
-
-```
-https://github.com/ivodenwag/github-workflows/actions
-```
-
-### Check Calling Workflow
-
-When testing from a service, check both:
-1. Service workflow run
-2. Called workflow (nested in service run)
-
----
-
-## Further Documentation
-
-[Quick Start](00-quick-start.md) | [Architecture](02-architecture.md) | [Troubleshooting](10-troubleshooting.md)
+- Nobody pushes to `main`: the ruleset (organisation level, active, empty bypass list) requires a pull request and blocks force push and deletion; it requires no status check and no approval.
+- This repository makes no release. No tag and no GitHub Release exist, although `README.md` and `examples/` tell callers to pin `@v2.0.0` and `CHANGELOG.md` lists versions; every caller uses `@main`. A deviation on the register.
