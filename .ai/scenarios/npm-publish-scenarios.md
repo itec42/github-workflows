@@ -5,7 +5,7 @@ Releasing a library to GitHub Packages with `reusable-npm-publish.yml`. Inputs a
 ## Merge to main publishes a package
 
 - Trigger: a library's release workflow on push to `main` calls the workflow.
-- What runs: `test` (compose build, lint, type-check, build, test); `release` (release-it with the shared config but `--npm.publish=false`; the tag is pushed with the workflow token); `publish` (checkout of the tag, build with the compose files in `build_compose_files` so the output reaches the runner, check that `dist_entry` exists and is not empty, `npm version <tag>` in the working tree, `npm publish` to the GitHub Packages registry).
+- What runs: `test` (compose build, lint, type-check, build, test); with `dry_run` false the `release` job reports a release whenever `release-it` exits 0 and takes the version from `git describe`, also when there was nothing releasable, so the publish then runs against the previous tag; `release` (release-it with the shared config but `--npm.publish=false`; the tag is pushed with the workflow token); `publish` (checkout of the tag, build with the compose files in `build_compose_files` so the output reaches the runner, check that `dist_entry` exists and is not empty, `npm version <tag>` in the working tree, `npm publish` to the GitHub Packages registry).
 - Observable result: a tag, a GitHub release and a package version in the registry; outputs `version` and `has_release`; a summary table.
 - Rule: the package version comes from the tag, not from the committed `package.json`, and is verified before publish. A published version cannot be taken back.
 

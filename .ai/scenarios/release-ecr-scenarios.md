@@ -25,7 +25,7 @@ Flows that produce a version tag and an image in ECR: `reusable-release-ecr.yml`
 
 The `release` job is also skipped for a commit whose message starts with `chore: release`; the deployment then runs without `has_release` and the image is tagged `<branch>-<sha8>`.
 
-- Trigger: a branch other than `main` (no manual dispatch). The release job is skipped by its condition; deploy still runs when tests passed.
+- Trigger: a branch other than `main` (no manual dispatch); no caller starts it this way today. The release job is skipped by its condition; deploy still runs when tests passed.
 - Observable result: an image tagged `<branch>-<sha8>`; no tag.
 - Failure: failing tests stop everything, because deploy needs a successful `test` job.
 
