@@ -1,197 +1,34 @@
-# Quick Start — github-workflows
+# Quick start — github-workflows
 
-**Version**: 1.0.0  
-**Last Updated**: 26. März 2026
+How to work in this repository: clone, change a workflow, run the self-tests, open a pull request.
 
----
+## What you need
 
-## Prerequisites
+- `git` and `bash`: the three self-test scripts need nothing else (no Node, no Terraform, no install), but `tests/run.sh` needs bash 4 or newer because the script it tests uses `mapfile` (the macOS `/bin/bash` 3.2 prints a false red; use a newer bash). There is no Makefile.
+- Docker, only to run actionlint the way the CI does ([07-development.md](07-development.md)).
 
-- GitHub repository with Actions enabled
-- AWS account with OIDC provider configured
-- IAM Role with trust policy for GitHub Actions
-
----
-
-## Quick Start (Full Deployment)
-
-Add to your service repository:
-
-```yaml
-# .github/workflows/deploy.yml
-name: Deploy Service
-
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-jobs:
-  deploy:
-    uses: ivodenwag/github-workflows/.github/workflows/reusable-service-deployment.yml@v2.0.0
-    with:
-      service_name: your-service
-      ecr_repository: your-service
-      cluster_name: tec42-cluster
-      ecs_service_name: tec42-your-service
-      task_family: tec42-your-task
-      container_name: your-container
-      codedeploy_application: tec42-your-app
-      codedeploy_deployment_group: tec42-your-dg
-    secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+## Clone
+```bash
+git clone git@github.com:itec42/github-workflows.git && cd github-workflows
+git switch -c <branch>      # names: see 07-development.md
 ```
 
----
-
-## Available Workflows
-
-| Workflow | Purpose | Key Inputs |
-|----------|---------|------------|
-| `reusable-ci-docker.yml` | Run tests | `service_name` |
-| `reusable-release-ecr.yml` | Release + ECR push | `service_name`, `ecr_repository` |
-| `reusable-terraform-deploy.yml` | Terraform apply | `terraform_dir` |
-| `reusable-ecs-codedeploy.yml` | ECS Blue/Green | `cluster_name`, `image_tag` |
-| `reusable-service-deployment.yml` | Full pipeline | 13 inputs |
-
----
-
-## CI Only (Testing)
-
-```yaml
-jobs:
-  test:
-    uses: ivodenwag/github-workflows/.github/workflows/reusable-ci-docker.yml@v2.0.0
-    with:
-      service_name: your-service
+## Run the self-tests
+```bash
+bash tests/run.sh                        # the plain-HTTP check against its two fixtures
+bash tests/run-resolve-pair-branch.sh    # the pair-branch script (uses a local bare repository, no network)
+bash tests/run-terraform-present.sh      # the Terraform-present script
 ```
 
----
+Each prints `✅` and exits 0, or `❌ <reason>` and exits 1: [08-testing.md](08-testing.md).
 
-## Release + ECR Only
+## Change a workflow
 
-```yaml
-jobs:
-  release:
-    uses: ivodenwag/github-workflows/.github/workflows/reusable-release-ecr.yml@v2.0.0
-    with:
-      service_name: your-service
-      ecr_repository: your-service
-    secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-```
+Edit the file in `.github/workflows/` (a new workflow: [../workflows/add-workflow.md](../workflows/add-workflow.md)), run actionlint against the baseline ([07-development.md](07-development.md)), and update `README.md` and `examples/` in the same pull request.
 
----
+A merge to `main` is live in every caller at once: the callers reference these workflows at `@main`. Read [04-principles.md](04-principles.md) before changing the inputs or outputs of an existing workflow.
 
-## Versioning
+## Open a pull request
+Push the branch and open a pull request into `main`; `Platform, chapter 8, development standards, section "Git, branches and pull requests"`. The ruleset on `main` requires a pull request and no status check, so the CI runs (actionlint and two of the three self-test runners; the plain-HTTP self-test runs only inline in its own workflow) on a pull request that touches its listed paths but does not block the merge: read its result before you merge. Details: [07-development.md](07-development.md).
 
-| Environment | Reference | Example |
-|-------------|-----------|---------|
-| Production | Specific version | `@v2.0.0` |
-| Staging | Major version | `@v2` |
-| Development | Branch | `@main` |
-
----
-
-## Further Documentation
-
-[Overview](01-overview.md) | [Architecture](02-architecture.md) | [Tech Stack](03-tech-stack.md)
-  type: string
-  default: 'eu-central-1'
-```
-
-**Secrets:**
-```yaml
-AWS_ROLE_ARN:      # IAM Role ARN for OIDC
-  required: true
-```
-
-**Outputs:**
-```yaml
-terraform_outputs: # JSON string of terraform outputs
-```
-
----
-
-### **4. reusable-ecs-codedeploy.yml** (In Development)
-
-**Purpose**: Deploy ECS service via CodeDeploy Blue/Green
-
-**Inputs:**
-```yaml
-cluster_name:              # ECS cluster name
-  type: string
-  required: true
-
-service_name:              # ECS service name
-  type: string
-  required: true
-
-task_family:               # Task definition family
-  type: string
-  required: true
-
-container_name:            # Container name
-  type: string
-  required: true
-
-container_port:            # Container port
-  type: number
-  default: 3000
-
-ecr_repository:            # ECR repository
-  type: string
-  required: true
-
-image_tag:                 # Docker image tag
-  type: string
-  required: true
-
-codedeploy_application:    # CodeDeploy app name
-  type: string
-  required: true
-
-codedeploy_deployment_group: # Deployment group
-  type: string
-  required: true
-```
-
-**Secrets:**
-```yaml
-AWS_ROLE_ARN:      # IAM Role ARN for OIDC
-  required: true
-```
-
-**Outputs:**
-```yaml
-deployment_id:     # CodeDeploy deployment ID
-task_definition_arn: # New task definition ARN
-```
-
----
-
-## 🔗 How to Use
-
-These workflows are called from service repositories using `workflow_call`.
-
-**Example:**
-```yaml
-jobs:
-  deploy:
-    uses: ivodenwag/github-workflows/.github/workflows/reusable-release-ecr.yml@main
-    with:
-      service_name: myservice
-      ecr_repository: myservice
-    secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-```
-
-**Note**: Service-specific implementation examples are in `../../examples/`
-
----
-
-## 📚 Learn More
-
-- [Overview](01-overview.md) - Workflow purposes & features
-- [Architecture](02-architecture.md) - Workflow design & chaining
-- [Examples](../../examples/) - Service integration examples
+Next: [01-overview.md](01-overview.md).

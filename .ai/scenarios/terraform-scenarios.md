@@ -1,164 +1,26 @@
-# Terraform Deployment Scenarios — github-workflows
+# Terraform scenarios
 
-**Version**: 1.0.0  
-**Last Updated**: 26. März 2026
+Flows that check or apply a service's Terraform: `reusable-terraform-check.yml` on pull requests, `reusable-terraform-deploy.yml` in a deployment. Inputs and secrets: see the workflow files.
 
----
+## Terraform check on a pull request
 
-## Overview
+- Trigger: a caller's `terraform-check.yml` calls `reusable-terraform-check.yml` on a pull request.
+- What runs: checkout; checkout of this repository's `main` into `.ci-shared`; `shared/terraform-present.sh` decides whether any `*.tf` exists under `terraform_dir`. If none, the job passes without doing anything. Otherwise `terraform fmt -check -recursive`, then, when the GitHub App secrets are passed, `init -backend=false` and `validate` with the App token rewriting `git@github.com:` module URLs to https.
+- Observable result: green when formatting and validation pass. Without the App secrets validation is skipped with a notice, and only the format check counts.
+- Failure: unformatted code or an invalid configuration fails the job. No plan is made and no AWS access is used.
+- Trap: `terraform_version` must equal the one used by the deploy workflow; the default is duplicated in three workflows.
 
-Terraform deployment workflow scenarios for infrastructure provisioning.
+## Terraform apply inside a deployment
 
----
+- Trigger: `reusable-service-deployment.yml` calls `reusable-terraform-deploy.yml` after the image release, unless `skip_terraform` is set; see [orchestration-scenarios](orchestration-scenarios.md).
+- What runs: checkout; access probe (fails if `use_ssh_agent` is true and the App secrets are missing); App token and git URL rewrite for private modules; AWS credentials by OIDC; `init`, `validate`, `plan -out`; the plan is uploaded as an artifact (kept 30 days) and apply runs only from that saved plan; the pre-flight; `apply`; the media-isolation script if the service has `scripts/verify-media-iam-isolation.sh`; outputs.
+- Pre-flight: the plan is read as JSON. If it replaces an ECS service, the target group of that service must have a load balancer attached; otherwise, or when its ARN is not known at plan time or the target group cannot be read, the job refuses to apply (the check looks only at replacements, a delete and a create of the same address). Fix: give the service a keepalive listener on that group, re-run.
+- Observable result: output `terraform_outputs` (JSON) and a step summary that prints every Terraform output.
+- Failure behaviour: if apply fails, the job pushes the errored state (`terraform state push errored.tfstate`) so the partial result is not lost, then fails; the deployment stops before any ECS step. The `image_tag` input becomes `TF_VAR_image_tag`.
+- Trap: the App token has no repository filter, so it can read every organisation repository the App is installed on, and stays in the runner's git config for the rest of the job.
 
-## Scenario 1: Deploy Infrastructure
+## Related
 
-### Description
-
-Run Terraform init, plan, and apply for service infrastructure.
-
-### User Story
-
-As a DevOps engineer, I want automated Terraform deployments, so that infrastructure changes are consistent.
-
-### Workflow
-
-`reusable-terraform-deploy.yml`
-
-### Inputs
-
-```yaml
-terraform_dir: 'terraform'
-terraform_version: '1.16.6'
-aws_region: 'eu-central-1'
-```
-
-### Secrets
-
-```yaml
-AWS_ROLE_ARN: 'arn:aws:iam::123456789:role/GitHubActionsRole'
-```
-
-### Usage Example
-
-```yaml
-# In service repo: .github/workflows/infra.yml
-name: Deploy Infrastructure
-
-on:
-  push:
-    branches: [main]
-    paths:
-      - 'terraform/**'
-
-jobs:
-  terraform:
-    uses: ivodenwag/github-workflows/.github/workflows/reusable-terraform-deploy.yml@v2.0.0
-    with:
-      terraform_dir: terraform
-      terraform_version: '1.16.6'
-    secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-```
-
-### Flow
-
-1. Checkout code
-2. Configure AWS credentials (OIDC)
-3. Setup Terraform CLI
-4. `terraform init`
-5. `terraform validate`
-6. `terraform plan -out=tfplan`
-7. Upload plan as artifact
-8. `terraform apply tfplan`
-9. Capture and output terraform outputs
-
-### Outputs
-
-```yaml
-terraform_outputs: '{"alb_dns": "xxx.elb.amazonaws.com", "ecs_cluster_arn": "arn:aws:ecs:..."}'
-```
-
-### Test Scenarios
-
-#### ✅ Happy Path
-
-- Init succeeds with S3 backend
-- Plan shows expected changes
-- Apply completes without errors
-- Outputs captured for downstream jobs
-
-#### ❌ Error Cases
-
-- **Init fails**: Backend configuration error, S3 access denied
-- **Validate fails**: Invalid Terraform syntax
-- **Plan fails**: Resource configuration error, missing variables
-- **Apply fails**: AWS API error, resource limit reached
-
-### Key Files
-
-- `.github/workflows/reusable-terraform-deploy.yml` — Workflow definition
-- `terraform/main.tf` (service repo) — Main configuration
-- `terraform/variables.tf` (service repo) — Input variables
-- `terraform/outputs.tf` (service repo) — Output definitions
-- `terraform/backend.tf` (service repo) — S3 backend config
-
-### Business Rules
-
-- Plan artifact saved for audit trail (30 days retention)
-- Apply only from saved plan (no drift)
-- OIDC authentication (no static credentials)
-
----
-
-## Scenario 2: Plan Only (PR Validation)
-
-### Description
-
-Run Terraform plan without apply for PR review.
-
-### User Story
-
-As a reviewer, I want to see infrastructure changes before merge, so that I can validate the impact.
-
-### Usage Pattern
-
-```yaml
-name: Terraform Plan
-
-on:
-  pull_request:
-    paths:
-      - 'terraform/**'
-
-jobs:
-  plan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: eu-central-1
-      
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: '1.16.6'
-      
-      - run: |
-          cd terraform
-          terraform init
-          terraform plan
-```
-
-### Test Scenarios
-
-#### ✅ Happy Path
-
-- Plan output visible in PR
-- No apply executed
-
-#### ❌ Error Cases
-
-- Plan fails → PR blocked
+- [Infrastructure](../context/12-infrastructure.md)
+- [Security](../context/09-security.md)
+- [Troubleshooting](../context/10-troubleshooting.md)
