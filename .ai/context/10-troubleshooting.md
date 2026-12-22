@@ -39,7 +39,10 @@ Pipeline of a service: [02-architecture.md](02-architecture.md). Changing a chec
 |---|---|---|---|
 | `<dist_entry> is missing or empty.` | npm-publish | The build ran in the container without a bind mount, so output stayed inside | `build_compose_files` must include an override that mounts the workspace, not the CI compose files |
 | `package.json says <a> but the release tag is <b>.` | npm-publish | Manifest and tag disagree; publishing would spend the version permanently | Find why `npm version` did not set the tag |
-| 403 on installing a private package in a build | ci-docker, release-ecr, cross-repo | The calling job lacks `packages: read`, or `NODE_AUTH_TOKEN` was not passed (`secrets.GITHUB_TOKEN`) | Give the job `packages: read`, pass the token |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | any AWS workflow | The trust policy of the role (outside this repository) does not admit the caller, the calling job lacks `id-token: write`, or the secret `AWS_ROLE_ARN` is wrong | Check the three in this order |
+| `Resource not accessible by integration` | any | A `permissions:` block that is missing or too narrow: a called workflow cannot widen the caller's permissions | Grant the permission in the calling job |
+| `invalid mount config for type "bind"` in a make target of the CI | ci-docker, release-ecr | The workflow writes only three dummy secret files; a service that binds another `secrets/*.txt` fails when it is missing | Write the file in the service's own step or compose override |
+| 401 (release-ecr) or 403 (cross-repo) on installing a private package in a build | ci-docker, release-ecr, cross-repo | The calling job lacks `packages: read`, or `NODE_AUTH_TOKEN` was not passed (`secrets.GITHUB_TOKEN`) | Give the job `packages: read`, pass the token |
 | `The GitHub App secrets (APP_ID, APP_PRIVATE_KEY) were not passed — the other repository cannot be read.` | cross-repo-contract-check | Secrets not handed to the call | Pass them by name |
 | `Pull request from a fork — the cross checkout is skipped.` / `No file of this contract changed — nothing to compare.` | cross-repo-contract-check | Notices; the check did not run on purpose | None |
 | `Health check failed` | deploy-ecr | The container did not answer 200 on the health path | The container logs printed below it |
@@ -54,4 +57,5 @@ Pipeline of a service: [02-architecture.md](02-architecture.md). Changing a chec
 | `Only removals — please commit the regenerated baseline.` | Notice; the job is green | Regenerate with the command the job prints |
 | `actionlint did not run (exit <n>)` | Image pull or run failed (exit above 1) | Re-run; read `actionlint.err` printed below |
 | CI did not start | It runs only when the listed paths change; documentation-only pull requests start nothing | None |
+| `❌ the allowed fixture was flagged` or `mapfile: command not found` from `tests/run.sh` on a Mac | bash 3.2 (`/bin/bash`) does not know `mapfile`, which the checked script uses | Run it with bash 4 or newer ([08-testing](08-testing.md)) |
 | Red CI, merge button still active | No required status check ([12-infrastructure.md](12-infrastructure.md)) | Do not merge red |

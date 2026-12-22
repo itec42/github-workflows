@@ -7,6 +7,7 @@ This file explains how a service repository uses a reusable workflow from this r
 - A reusable workflow declares `on: workflow_call`. The caller starts it from a job with `uses: itec42/github-workflows/.github/workflows/<file>@<ref>` and passes `with:` (inputs) and `secrets:` (by name; `secrets: inherit` is not used).
 - The trigger belongs to the caller (`push`, `pull_request`, `schedule`, `workflow_dispatch`). A called workflow cannot be more privileged than its calling job: the caller sets `permissions`.
 - Every caller uses `@main`. No tag and no release exists, although README and the examples tell callers to pin `@v2.0.0` and name the owner `ivodenwag`; those refs do not resolve (no tag, other owner). This is a deviation on the register.
+- A service repository that calls these workflows provides what they run: a Makefile with the targets `lint`, `type-check`, `build` and the test target, the compose files and `terraform/appspec.yaml` (default `appspec_path`; the job fails when it is missing).
 - A merge to `main` is therefore live in every caller at once, with no rollout. That is why a change must stay compatible (see [04-principles](04-principles.md)) and why a pull request that touches a workflow needs care (see [09-security](09-security.md)).
 - Inputs and secrets: see the workflow file; it is the contract.
 

@@ -14,7 +14,7 @@
 | `context/12-infrastructure.md`, `context/06-project-structure.md` | 07 Deployment View | `content/Platform/07-deployment-view/03-iac-structure.mdx` (the Terraform upgrade order, in which `github-workflows` is the first step) |
 | `context/04-principles.md`, `context/07-development.md`, `context/09-security.md` | 08 Crosscutting Concepts | `content/Platform/08-crosscutting-concepts/04-ci-cd.mdx` and the standards `13-development-standards.mdx` to `16-documentation-standards.mdx` |
 | `context/00-quick-start.md`, `context/10-troubleshooting.md`, `workflows/*` | none (operating instructions for developers) | none |
-| `context/04-principles.md` (a merge is live, a release is a tag) | 09 Architecture Decisions | `content/Platform/08-crosscutting-concepts/ADR-020-nobody-pushes-to-main-and-a-release-is-a-tag.mdx` |
+| `context/03-tech-stack.md`, `context/09-security.md` (a merge is live, a release is a tag) | 09 Architecture Decisions | `content/Platform/08-crosscutting-concepts/ADR-020-nobody-pushes-to-main-and-a-release-is-a-tag.mdx` |
 | `context/09-security.md`, `context/12-infrastructure.md` (private modules) | 09 Architecture Decisions | `content/Platform/08-crosscutting-concepts/ADR-019-private-terraform-modules-are-fetched-with-a-github-app.mdx` |
 | `context/08-testing.md` | 10 Quality Requirements | none |
 | *(any phase)* | 11 Risks | `content/Platform/11-risks/02-technical-debt.mdx` |

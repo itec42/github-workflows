@@ -5,7 +5,7 @@ Flows that produce a version tag and an image in ECR: `reusable-release-ecr.yml`
 ## Merge to main creates a release and an image
 
 - Trigger: a caller's workflow on push to `main` (or manual dispatch) calls `reusable-release-ecr.yml`.
-- What runs: `test` (the compose build always; lint, type-check, build and test are skipped by `skip_tests`); `release` (release-it with the shared `.release-it.json`, conventional commits decide the bump); `deploy` (AWS by OIDC, ECR login, build, push).
+- What runs: `test` (the compose build always; lint, type-check, build and test are skipped by `skip_tests`); `release` (release-it with the shared `.release-it.json`, conventional commits decide the bump: `feat:` gives a minor, `fix:` a patch version, a commit such as `chore:` gives no release and so no deployment; the branch must be `main`); `deploy` (AWS by OIDC, ECR login, build, push).
 - Observable result: a semver tag without prefix (for example `1.2.3`) and a GitHub release on `main`; an ECR repository (created if missing, scan on push) with the image tagged by that version; outputs `version` and `has_release`.
 - No releasable commits since the last tag: `has_release` is false, nothing is tagged, and the image is built under `<branch>-<sha8>` instead.
 - If the tag already exists in ECR, build and push are skipped.
@@ -19,11 +19,11 @@ Flows that produce a version tag and an image in ECR: `reusable-release-ecr.yml`
 ## Concurrent merges
 
 - What runs: release-it is retried up to three times; each attempt re-fetches `main`, deletes semver tags not reachable from `origin/main` (local and remote), then tries again.
-- Failure behaviour: after the last attempt the job fails with an error naming the cause. That merge is neither released nor deployed; re-run once `main` is quiet. No chat or issue notification exists; the failed job is the only signal, plus the drift check ([drift-check-scenarios](drift-check-scenarios.md)).
+- Failure behaviour: after the last attempt the job fails with an error naming the cause. That merge is not released and not deployed to ECS (when the workflow is called directly, its deploy job still pushes an image tagged `<branch>-<sha8>`); re-run once `main` is quiet. No chat or issue notification exists; the failed job is the only signal, plus the drift check ([drift-check-scenarios](drift-check-scenarios.md)).
 
 ## Branch build, release job skipped
 
-The `release` job is also skipped for a commit whose message starts with `chore: release`; the deployment then runs without `has_release` and the image is tagged `<branch>-<sha8>`.
+- The `release` job is also skipped for a commit whose message starts with `chore: release` (also on `main`); the `deploy` job (the ECR push) then runs without `has_release` and the image is tagged `<branch>-<sha8>`.
 
 - Trigger: a branch other than `main` (no manual dispatch); no caller starts it this way today. The release job is skipped by its condition; deploy still runs when tests passed.
 - Observable result: an image tagged `<branch>-<sha8>`; no tag.

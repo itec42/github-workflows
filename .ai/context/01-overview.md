@@ -8,7 +8,7 @@ One implementation of the pipeline steps for all services: a service repository 
 
 ## Who uses it
 
-- The service and library repositories call the workflows they need (most of them the CI, deployment, Terraform-check, drift-check and contract-check workflows; `forge42` only the release workflow, `render` also the desktop build, `catalog` also the run-task workflow); which caller uses which workflow is in the callers' own `.github/workflows`.
+- The service and library repositories call the workflows they need (the CI, deployment, Terraform-check and drift-check workflows; the contract check is called by `ai-webstudio42` only; the API gateway trigger by `identity`, `catalog` and `vehicle-manager`; `forge42` calls only the release workflow, `render` also the desktop build, `catalog` also the run-task workflow); which caller uses which workflow is in the callers' own `.github/workflows`.
 - The library repositories call the CI workflow and the npm publish workflow.
 - `reusable-service-deployment.yml` chains the release, Terraform and ECS workflows; a service normally calls only that one.
 

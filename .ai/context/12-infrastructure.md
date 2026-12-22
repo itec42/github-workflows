@@ -10,7 +10,7 @@ Rules for workflow files and production: Platform, chapter 8, operations standar
 |---|---|---|
 | Ruleset on the default branch | organisation ruleset, active, no bypass actors | Blocks deletion and non-fast-forward; requires a pull request with 0 approvals; no required status check, no tag rule |
 | CI as merge gate | no | there is no required status check |
-| Actions permissions | allowed actions: selected; SHA pinning not required (the actions are pinned by version tag; the standard names the full commit hash, a deviation on the register) | Allow-list: GitHub-owned actions plus `aws-actions/*`, `docker/login-action`, `hashicorp/setup-terraform`, `softprops/action-gh-release` (and `webfactory/ssh-agent`, used by no workflow). A new third-party action must be added to the list first |
+| Actions permissions | allowed actions: selected; SHA pinning not required (the actions are pinned by version tag, a deviation on the register) | Allow-list: GitHub-owned actions plus `aws-actions/*`, `docker/login-action`, `hashicorp/setup-terraform`, `softprops/action-gh-release` (and `webfactory/ssh-agent`, used by no workflow). A new third-party action must be added to the list first |
 | Tags and releases | none exist | Callers use `@main`: a deviation on the register. A merge is live in every caller at once |
 | Environments, own secrets | none used | No workflow sets `environment:` or reads a secret of this repository; the repository's own secrets are not readable here |
 
@@ -23,8 +23,8 @@ Secrets are never inherited; the caller passes each by name. Per workflow: input
 | `AWS_ROLE_ARN` | secret | ECS, ECR, drift, service-deployment, release-ecr, terraform-deploy | The role to assume by OIDC. It is a secret, not an input |
 | `APP_ID`, `APP_PRIVATE_KEY` | secret | terraform-deploy, terraform-check, cross-repo-contract-check, release-ecr (optional), service-deployment (passes them on) | GitHub App token to read private repositories |
 | `TRIGGER_APP_ID`, `TRIGGER_APP_PRIVATE_KEY` | secret | trigger-api-gateway-deploy | A second App that may dispatch a workflow in the API Gateway repository |
-| `NODE_AUTH_TOKEN` (the caller's `secrets.GITHUB_TOKEN`) | secret | ci-docker, release-ecr, cross-repo-contract-check, service-deployment (passes it on) |
-| `NPM_TOKEN` | secret, optional | release-ecr, service-deployment | Declared, but release-it runs without npm (`--no-npm`), so it is not used for a release | Install of private `@itec42` packages from GitHub Packages |
+| `NODE_AUTH_TOKEN` (the caller's `secrets.GITHUB_TOKEN`) | secret | ci-docker, release-ecr, cross-repo-contract-check, service-deployment (passes it on) | Install of private `@itec42` packages from GitHub Packages |
+| `NPM_TOKEN` | secret, optional | release-ecr, service-deployment | Declared, but release-it runs without npm (`--no-npm`), so it is not used for a release |
 | `DOCKER_HUB_USERNAME`, `DOCKER_HUB_TOKEN` | secret, optional | ci-docker, release-ecr, npm-publish, service-deployment (passes them on) | Rate-limit login; its failure does not fail the job |
 | `DEPLOY_INTENTIONALLY_PAUSED` | repository variable | read by the callers of the drift check | Passed as the `intentionally_paused` input |
 | `id-token: write`, `packages: read` or `write`, `contents: read` | job permissions | see the workflow file | A called workflow can only narrow the caller's permissions, so the caller must grant them |
@@ -46,6 +46,6 @@ Secrets are never inherited; the caller passes each by name. Per workflow: input
 |---|---|
 | GitHub Packages npm registry `npm.pkg.github.com` | Install of private packages, publish in npm-publish |
 | `itec42/tf-aws-api`, workflow `deploy.yml` on `main` | Target of the dispatch in trigger-api-gateway-deploy (hard-coded) |
-| `itec42/github-workflows` on `main` | Fetched at run time by ci-docker, terraform-check, cross-repo-contract-check (checkout of `shared/`) and by npm-publish, release-ecr (`shared/.release-it.json` by URL) |
+| `itec42/github-workflows` on `main` | Fetched at run time by ci-docker and terraform-check (checkout of `shared/`) and by cross-repo-contract-check (the ref is its input `script_ref`, default `main`) and by npm-publish, release-ecr (`shared/.release-it.json` by URL) |
 | `rhysd/actionlint:latest` | The repository's CI; not pinned |
 | `.github/actionlint-baseline.txt` | Accepted actionlint findings, grouped by file and rule; a new one fails CI |

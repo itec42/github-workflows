@@ -5,7 +5,7 @@ Flows that put an image into an ECS service: blue/green with `reusable-ecs-coded
 ## Blue/green deployment
 
 - Trigger: `deploy-ecs` of the orchestration, after a release exists.
-- What runs: AWS credentials by OIDC; wait until the deployment group has no deployment in progress; read the current task definition; replace the image with `<ecr_repository>:<image_tag>`; register a new revision; load the service's appspec from the caller repository at `appspec_path` and fill in the task definition; create the CodeDeploy deployment with the configured traffic shifting; wait for CodeDeploy's own result; compare the image of the running task definition with the image just built.
+- What runs: AWS credentials by OIDC; wait until the deployment group has no deployment in progress; read the current task definition; replace the image with `<ecr_repository>:<image_tag>`; register a new revision; load the service's appspec from the caller repository at `appspec_path` (default `terraform/appspec.yaml`; it must contain the placeholder `<TASK_DEFINITION>`, which the workflow replaces by the new revision) and fill in the task definition; create the CodeDeploy deployment with the configured traffic shifting; wait for CodeDeploy's own result; compare the image of the running task definition with the image just built.
 - Observable result: outputs `deployment_id` and `task_definition_arn`, a step summary with a console link, and a green job only when CodeDeploy reports success and the running image matches.
 - Rules: the waits are bounded (30 minutes each: for a free deployment group, and for the outcome). The verification runs only after a confirmed success.
 - Trap: the `container_port` input is accepted but no step uses it.
@@ -18,7 +18,7 @@ Flows that put an image into an ECS service: blue/green with `reusable-ecs-coded
 ## Deployment fails, rolls back or never resolves
 
 - What happens: the wait step does not fail by itself; a final step fails the job when the status is not success. That covers a failed or rolled-back deployment, a failed wait command and the 30-minute ceiling.
-- Observable result: red job; the summary states "failed, or not confirmed". Everything depending on it is skipped.
+- Observable result: red job; the summary states "❌ Failed, or not confirmed within 30 minutes". Everything depending on it is skipped.
 - Recovery: read the deployment in the CodeDeploy console (health check, task start, rollback reason), fix, merge again or re-run the deploy workflow.
 
 ## Green deployment, old image still running
