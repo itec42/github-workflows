@@ -8,7 +8,7 @@ A merge to `main` is live in every caller at once and some callers deploy to pro
 
 ## Identities and secrets
 
-- **AWS:** GitHub OIDC only (`id-token: write` in the calling job), role from the caller's secret `AWS_ROLE_ARN`. No static keys. Which repository or branch may assume the role is set in the role's trust policy, outside this repository.
+- **AWS:** `id-token: write` in the calling job, role from the caller's secret `AWS_ROLE_ARN`; Platform, chapter 8, development standards, section "Access rights and dependencies". Which repository or branch may assume the role is set in the role's trust policy, outside this repository.
 - **GitHub App:** an organisation App (secrets `APP_ID`, `APP_PRIVATE_KEY`) gives short-lived read tokens for private Terraform modules and private repositories. A second App (`TRIGGER_APP_ID`, `TRIGGER_APP_PRIVATE_KEY`) can only dispatch the API gateway workflow. Tokens are scoped by `repositories:` where the workflow names the target; the Terraform workflows set no filter, so the token covers every repository the App can read.
 - **Terraform git rewrite:** the Terraform workflows rewrite git URLs with the App token in the runner's git config for the rest of the job.
 - **Package token:** `NODE_AUTH_TOKEN` (the caller's `secrets.GITHUB_TOKEN` with `packages: read`) reaches the Docker build as a BuildKit secret, not as a layer. `NPM_TOKEN` is accepted but release-it runs without npm publishing. Library publishing uses the workflow's own `GITHUB_TOKEN`. Platform, chapter 8, development standards, section "The package token in builds".
@@ -28,7 +28,7 @@ An organisation ruleset is active on the default branch: a pull request is requi
 
 ## A workflow must never
 
-- print a secret or token, or pass one to a step that does not need it;
+- pass a secret or token to a step that does not need it (Platform, chapter 8, development standards, section "Access rights and dependencies");
 - interpolate an input or a branch name into a shell script (move it to `env:`; see [04-principles](04-principles.md));
 - use a static cloud key, or take a role ARN as an input;
 - add a trigger that runs untrusted pull-request code with the caller's secrets;

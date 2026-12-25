@@ -41,7 +41,7 @@ A service's deploy workflow calls `reusable-service-deployment.yml` once. It run
 ## Patterns every workflow follows
 
 - **Permissions:** declared, least needed; AWS workflows need `id-token: write`. `reusable-ci-docker.yml` and the cross-repo check declare none on purpose and take the caller's; `reusable-trigger-api-gateway-deploy.yml` declares none, and `reusable-desktop-binary-build.yml` declares only a job-level `contents: write` for its publish job. Callers that pass `secrets.GITHUB_TOKEN` as the package token grant `packages: read`.
-- **AWS access:** OIDC only through `aws-actions/configure-aws-credentials`; the role ARN arrives as the secret `AWS_ROLE_ARN`, never as an input. No static keys.
+- **AWS access:** through `aws-actions/configure-aws-credentials`; the role ARN arrives as the secret `AWS_ROLE_ARN`, never as an input. Platform, chapter 8, development standards, section "Access rights and dependencies".
 - **GitHub App token:** workflows that read private repositories (Terraform modules, the Docker build, the other repository of a contract check, the dispatch target) create a short-lived token with `actions/create-github-app-token`. Secrets cannot be tested in `if:`, so a probe step decides and a missing secret either skips or fails with a message.
 - **Concurrency:** only `reusable-service-deployment.yml` has a group (per CodeDeploy application and group, no cancel). Concurrency ends with the run, so `reusable-ecs-codedeploy.yml` also waits for an active CodeDeploy deployment. The release job retries when a parallel merge moves `main`.
 - **Environments:** no workflow here sets `environment:`; a caller may.
